@@ -9,3 +9,6 @@ export * from './data-boundary.js';
 export * from './path-utils.js';
 export * from './streaming-helpers.js';
 export * from './field-renderer.js';
+export * from './render-field.js';
+export {ChatEngine, rowKey, type ChatEngineOptions, type ChatRow} from './chat-core.js';
+export {readFrames} from './transport.js';

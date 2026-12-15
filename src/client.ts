@@ -46,7 +46,7 @@ function binding(getHost:()=>HTMLElement|null,options:ReturnType<typeof init>,sl
           const node=parent.ownerDocument.createElement('article');
           node.dataset.messageId=p.id??'';
           if(p.field!==undefined)node.dataset.field=p.field;
-          writer={dom:new SafeDomOps(node,highlight?.add,false),node,slot:p.slot};writers.set(p.key,writer);
+          writer={dom:new SafeDomOps(node,highlight?.add),node,slot:p.slot};writers.set(p.key,writer);
           parent.append(node);
         }
         if(p.role!==undefined)writer.node.dataset.role=p.role;
@@ -56,8 +56,7 @@ function binding(getHost:()=>HTMLElement|null,options:ReturnType<typeof init>,sl
           if(run!==active?.run)return;
           continue;
         }
-        if(p.reset)writer.dom.reset();
-        writer.dom.applyOps(p.ops);
+        writer.dom.applyPatch(p);
       }
       if(done){
         for(const writer of writers.values())writer.dom.finish();

@@ -1,7 +1,7 @@
-import { MarkdownStreamParser } from './parser.js';
-import { HtmlStreamParser } from './html-stream-parser.js';
-import { SafeDomOps } from './safe-markup.js';
-import { plainData } from './data-boundary.js';
+import {FieldCodec, fieldText} from './render-field.js';
+import {SafeDomOps} from './safe-markup.js';
+import {pickPath} from './path-utils.js';
+import {plainData} from './data-boundary.js';
 
 const containers = new Set(['article','aside','blockquote','dd','div','dt','figcaption','footer','header','li','main','p','section','span','td','th']);
 export function messageFieldTag(value: string | undefined): string {
@@ -10,11 +10,9 @@ export function messageFieldTag(value: string | undefined): string {
 
 /** Incremental content writer; no host or codec interprets an untrusted HTML string as DOM. */
 export class FieldRenderer {
-  private markdown = MarkdownStreamParser.forStreaming();
-  private tokenizer = new HtmlStreamParser();
+  private readonly codec=new FieldCodec();
   private readonly dom: SafeDomOps;
-  private previous = '';
-  private complete = false;
+  private path?:string;
 
   constructor(host: HTMLElement) {
     if (host.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !containers.has(host.localName)) {
@@ -22,28 +20,18 @@ export class FieldRenderer {
     }
     this.dom = new SafeDomOps(host);
   }
-  reset(): void {
-    this.markdown = MarkdownStreamParser.forStreaming();
-    this.tokenizer = new HtmlStreamParser();
-    this.dom.reset();
-    this.previous = '';
-    this.complete = false;
+  reset(): void { this.path=undefined;this.dom.applyPatch(this.codec.reset()); }
+
+  /** A dynamic selector change is an explicit switch, including to a missing field. */
+  project(message:unknown,path:string,complete=false):void {
+    if(this.path!==undefined&&this.path!==path)this.reset();
+    this.path=path;
+    // project() receives a whole row. A missing value on a replacement
+    // must clear the prior selection even when the row key is unchanged.
+    this.update(pickPath(message,path)??'',complete);
   }
-  update(content: unknown, complete = false): void {
-    if (content === null || content === undefined) { if (complete) this.flush(); return; }
-    const data = plainData(content);
-    const next = typeof data === 'string' ? data : Array.isArray(data) ? data.filter(v => typeof v === 'string').join('') : data === undefined ? '' : JSON.stringify(data, null, 2);
-    if (!next.startsWith(this.previous) || (this.complete && (next !== this.previous || !complete))) this.reset();
-    const delta = next.slice(this.previous.length);
-    this.previous = next;
-    if (delta) this.dom.applyOps(this.tokenizer.parseChunk(this.markdown.addChunk(delta).output));
-    if (complete) this.flush();
-  }
-  private flush(): void {
-    if (this.complete) return;
-    this.dom.applyOps(this.tokenizer.parseChunk(this.markdown.flush().output));
-    this.dom.applyOps(this.tokenizer.finish());
-    this.dom.finish();
-    this.complete = true;
+  update(content:unknown,complete=false):void {
+    if(content==null){if(complete)this.dom.applyPatch(this.codec.finish());return;}
+    this.dom.applyPatch(this.codec.write(fieldText(typeof content==='object'?plainData(content):content,true),'snapshot',complete));
   }
 }

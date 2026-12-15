@@ -1,18 +1,12 @@
 import type {WireField,Change} from './templates.js';
 import {isSafeKey} from './frames.js';
+import {compilePath} from './data-path.js';
 
 /** Index by actual path components, not string evaluation. Unbound fields are
  * retained only within the bounded input turn, never sent to the UI. */
 type Entry={id:string;role:string;value:Record<string,unknown>;texts:Map<string,string>};
-type Route={slot:WireField;paths:string[][]};
+type Route={slot:WireField;paths:ReturnType<typeof compilePath>};
 const object=(x:unknown):x is Record<string,unknown>=>x!==null&&typeof x==='object';
-function paths(path:string){
-  return path.split('||').flatMap(raw=>{
-    const keys=raw.trim().replace(/\[(\d+)\]/g,'.$1').split('.');
-    if(keys.some(key=>!key||!isSafeKey(key)||/[\[\]\s]/.test(key)))return [];
-    return keys.length>1&&keys[0]==='message'?[keys,keys.slice(1)]:[keys];
-  });
-}
 function store(entry:Entry,input:Record<string,unknown>){
   const stack=[{value:input,target:entry.value,path:''}];
   while(stack.length){
@@ -77,7 +71,7 @@ export function projections(initial:WireField[],emit:(slot:WireField,id:string,r
   }
   function change(action:Change){
     if('remove' in action){fields.delete(action.remove);outputs.delete(action.remove);drop(action.remove);return;}
-    const slot=action.add,route={slot,paths:paths(slot.path)};
+    const slot=action.add,route={slot,paths:compilePath(slot.path)};
     fields.set(slot.key,route);outputs.set(slot.key,new Map());
     for(const row of rows.values())project(row,route);
   }

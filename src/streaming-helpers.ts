@@ -12,18 +12,18 @@ const isPrimitive = (v: any) =>
  * - arrays of objects merge by `index` when present, otherwise by position
  * - objects merge recursively
  */
-export function mergeStreamed(target: any, source: any): any {
+export function mergeStreamed(target: any, source: any, mode?:'snapshot'|'delta'): any {
   if (target === undefined || target === null) return source;
   if (source === undefined || source === null) return target;
 
   if (typeof target === 'string' && typeof source === 'string') {
-    // Identical repeats (role/id/agent and other metadata resent on every delta)
-    // must NOT accumulate — only genuinely new content deltas concatenate.
-    // This is what makes custom field names (idField/roleField/contentField) safe.
-    return target === source ? source : target + source;
+    // Compatibility callers omit mode. The message reducer always distinguishes
+    // metadata/snapshots from deltas, even when adjacent tokens are identical.
+    return mode==='snapshot'||(!mode&&target===source)?source:target+source;
   }
 
   if (Array.isArray(target) && Array.isArray(source)) {
+    if(mode==='snapshot')return source;
     const allPrimitive = target.every(isPrimitive) && source.every(isPrimitive);
     if (allPrimitive) {
       return [...target, ...source];
@@ -42,7 +42,7 @@ export function mergeStreamed(target: any, source: any): any {
         const idx = typeof s.index === 'number' ? s.index : null;
         if (idx != null) {
           const existing = out[idx];
-          out[idx] = mergeStreamed(existing, s);
+          out[idx] = mergeStreamed(existing, s,mode);
         } else {
           out.push(s);
         }
@@ -53,7 +53,7 @@ export function mergeStreamed(target: any, source: any): any {
     // Fallback: merge by position
     for (let i = 0; i < source.length; i++) {
       if (i < out.length) {
-        out[i] = mergeStreamed(out[i], source[i]);
+        out[i] = mergeStreamed(out[i], source[i],mode);
       } else {
         out.push(source[i]);
       }
@@ -64,7 +64,8 @@ export function mergeStreamed(target: any, source: any): any {
   if (isPlainObject(target) && isPlainObject(source)) {
     const out: any = Object.assign(Object.create(null), target);
     for (const key of Object.keys(source)) {
-      out[key] = mergeStreamed(ownValue(target, key), ownValue(source, key));
+      const metadata = ['id','role','type','index','message_id','agent','response_id','event_id','turnId','toolCallId'].includes(key);
+      out[key] = mergeStreamed(ownValue(target,key), ownValue(source,key),mode&&metadata?'snapshot':mode);
     }
     return out;
   }

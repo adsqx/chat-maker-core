@@ -1,4 +1,4 @@
-import type {HtmlOp} from './html-ops.types.js';
+import type {HtmlAtom} from './html-ops.types.js';
 
 const voids=new Set('area base br col embed hr img input link meta param source track wbr'.split(' '));
 function attributes(tag:string){
@@ -28,8 +28,8 @@ export class HtmlStreamParser {
   private tag='';
   private quote='';
   private svgDepth=0;
-  parseChunk(input:string):HtmlOp[]{
-    const ops:HtmlOp[]=[];
+  parseChunk(input:string):HtmlAtom[]{
+    const ops:HtmlAtom[]=[];
     for(let i=0;i<input.length;){
       if(!this.tag){
         const open=input.indexOf('<',i);
@@ -54,7 +54,7 @@ export class HtmlStreamParser {
     }
     return ops;
   }
-  private emit(tag:string,ops:HtmlOp[]){
+  private emit(tag:string,ops:HtmlAtom[]){
     if(tag.startsWith('<!'))return;
     const token=/^<(\/)?([a-z][a-z0-9-]*)(?=[\s/>])/i.exec(tag);
     if(!token){ops.push({type:'text',content:tag});return;}
@@ -70,7 +70,7 @@ export class HtmlStreamParser {
     ops.push({type:'open',tagName,ns,...attributes(tag)});
     if(closed)ops.push({type:'close',tagName});
   }
-  finish():HtmlOp[]{
+  finish():HtmlAtom[]{
     const content=this.tag;this.reset();
     return content?[{type:'text',content}]:[];
   }
