@@ -2,7 +2,17 @@
 
 The shared TypeScript library behind the Angular, React and Solid adapters. There is no framework dependency, network endpoint, or bundled API key. The streaming engine consumes UTF-8 SSE or NDJSON and writes incremental, allowlisted DOM operations. The same source runs on the main thread or in a module Worker.
 
-## Build and install
+## Install from npm
+
+Install [@adsq/chat-maker-core](https://www.npmjs.com/package/@adsq/chat-maker-core) by itself for framework-independent use:
+
+```sh
+npm install @adsq/chat-maker-core@0.0.0-stream.13
+```
+
+The `next` dist-tag tracks the preview release line; pin the exact version for reproducible installs. For a framework app, follow the [Angular](https://github.com/adsqx/angular-chat-maker#install-from-npm), [SolidJS](https://github.com/adsqx/solid-chat-maker#install-from-npm), [React](https://github.com/adsqx/react-chat-maker#install-from-npm) adapter instructions and install one matching copy of Core at the application root.
+
+## Build or install from Git
 
 Use Node 22 or newer and npm. In a checkout:
 
@@ -12,7 +22,13 @@ npm test
 npm pack
 ```
 
-Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.13.tgz`. For a Git installation pin a reviewed revision, e.g. `npm install 'git+https://github.com/adsqx/chat-maker-core.git#COMMIT_SHA'` after replacing the placeholder. The Git package builds via `prepare`; lifecycle scripts must be allowed. Applications should install a single copy alongside their chosen adapter. This is not a claim of npm registry availability.
+Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.13.tgz`. To install directly from Git, replace `CORE_SHA` with a reviewed commit:
+
+```sh
+npm install 'git+https://github.com/adsqx/chat-maker-core.git#CORE_SHA'
+```
+
+Git installs build via `prepare`; allow lifecycle scripts only for revisions you trust.
 
 ## Stream one answer
 
