@@ -1,5 +1,6 @@
 import {templateSlots,checkHost,type Change} from './templates.js';
 import type {TemplateController,TemplateField} from './types.js';
+import {fieldPolicy} from './field-policy.js';
 import {normalizeFields} from './fields.js';
 import {createHighlight} from './highlight.js';
 import {SafeDomOps} from './safe-markup.js';
@@ -26,14 +27,14 @@ function binding(getHost:()=>HTMLElement|null,options:ReturnType<typeof init>,sl
   if(mode!=='worker'&&mode!=='main')throw new Error('Invalid stream mode');
   let worker:Worker|undefined,sequence=0,disposed=false;
   let active:{run:number;abort?:AbortController;change?:(cmd:Change)=>void;onComplete?:Parameters<StreamController['start']>[1];resolve:()=>void;reject:(e:unknown)=>void}|undefined;
-  const writers=new Map<number,{dom:SafeDomOps;node:HTMLElement;slot?:number}>();
+  const writers=new Map<number,{dom:SafeDomOps;node:HTMLElement;slot?:number;anchor?:Comment}>();
   function terminate(){worker?.terminate();worker=undefined;}
   function fail(error:unknown){
     if(!active)return;
     const job=active;active=undefined;
     clearHighlight();job.abort?.abort();job.reject(error);writers.clear();
   }
-  function apply({run,patches,done,error,messages}:Packet){
+  function apply({run,patches,done,error,messages,messageKeys}:Packet){
     if(run!==active?.run)return;
     if(error){if(slots)worker?.postMessage({run});fail(new Error(error));return;}
     try{
@@ -50,16 +51,31 @@ function binding(getHost:()=>HTMLElement|null,options:ReturnType<typeof init>,sl
           parent.append(node);
         }
         if(p.role!==undefined)writer.node.dataset.role=p.role;
-        if(slot?.wire.custom){
-          if('selected' in p)slot.apply(writer.node,
-            mode==='main'&&typeof p.selected==='object'?structuredClone(p.selected):p.selected);
+        if(slot&&'selected' in p){
+          const value=mode==='main'&&typeof p.selected==='object'?structuredClone(p.selected):p.selected;
+          const meta={id:writer.node.dataset.messageId??'',role:writer.node.dataset.role??''};
+          const visible=value!=null&&slot.visible(value,meta);
           if(run!==active?.run)return;
-          continue;
+          if(!visible){
+            // Preserve slot order. While detached, rich patches continue to reconcile;
+            // a false predicate never leaves stale text in the host or its history.
+            if(!writer.anchor){
+              writer.anchor=parent.ownerDocument.createComment('');
+              writer.node.replaceWith(writer.anchor);
+            }
+            if(slot.wire.custom)writer.node.replaceChildren();
+          }else{
+            if(writer.anchor){writer.anchor.replaceWith(writer.node);writer.anchor=undefined;}
+            if(slot.wire.custom)slot.apply(writer.node,value,meta);
+            if(run!==active?.run)return;
+          }
         }
+        if(slot?.wire.custom)continue;
         writer.dom.applyPatch(p);
       }
       if(done){
         for(const writer of writers.values())writer.dom.finish();
+        if(messageKeys&&messages)messages=messages.filter((_,index)=>!writers.get(messageKeys[index])?.anchor);
         highlight?.flush();writers.clear();
         const job=active;active=undefined;try{job.onComplete?.(messages??[]);job.resolve();}catch(e){job.reject(e);}
       }
@@ -84,6 +100,7 @@ function binding(getHost:()=>HTMLElement|null,options:ReturnType<typeof init>,sl
   }
   async function start(request:StreamRequest,onComplete?:Parameters<StreamController['start']>[1]){
     if(disposed)return Promise.reject(Error('Disposed stream'));
+    if(request.fieldModes!==undefined)fieldPolicy(request.contentMode,request.fieldModes);
     const additionalFields=request.additionalFields===undefined?options.additionalFields:normalizeFields(request.additionalFields);
     const batching=settings({
       batchMs:request.batchMs===undefined?options.batchMs:request.batchMs,
@@ -99,7 +116,11 @@ function binding(getHost:()=>HTMLElement|null,options:ReturnType<typeof init>,sl
       try{
         const url=new URL(request.url,host.ownerDocument.baseURI);
         if(!['http:','https:'].includes(url.protocol))throw Error('Invalid stream URL');
-        const req={...request,...batching,additionalFields,url:url.href};
+        const {method,headers,body,protocol,contentField,idField,roleField,splitOnRoleChange,contentMode,fieldModes,templateProtocol}=request;
+        const req:StreamRequest={
+          ...batching,additionalFields,url:url.href,method,headers,body,protocol,contentField,idField,
+          roleField,splitOnRoleChange,contentMode,fieldModes:fieldModes&&{...fieldModes},templateProtocol,
+        };
         if(mode==='worker')lazyWorker().postMessage({run,request:req,capture:!!onComplete,slots:slots?.list()});
         else{
           const abort=active.abort=new AbortController();

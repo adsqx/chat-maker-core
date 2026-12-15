@@ -1,5 +1,6 @@
 import {strikethrough} from './chat-markdown.js';
-import {Parser as Reader, Node as Block, HtmlRenderer} from 'commonmark';
+import {BlockReader, textSource, setSource, isOpen, fenceChar} from './commonmark-adapter.js';
+import {Node as Block, HtmlRenderer} from 'commonmark';
 
 export interface MarkdownOptions {
   /** Expose revisable, individual block previews immediately, in addition to committed HTML. */
@@ -13,40 +14,16 @@ export interface MarkdownDelta {output:string;pending:string|null;patches:Markdo
 export type MarkdownOutputStream={addChunk(chunk:string):MarkdownDelta;flush():MarkdownDelta};
 export type AddChunkResult=MarkdownDelta & {state:ReturnType<MarkdownStreamParser['snapshot']>};
 
-// Version-pinned incremental interface of commonmark.js. Only this module knows
-// about the block reader's mutable cursor. No copied grammar or framework code.
-interface Cursor {
-  doc:Block;
-  tip:Block|null;
-  oldtip:Block;
-  lastMatchedContainer:Block;
-  lineNumber:number;
-  refmap:Record<string,unknown>;
-  incorporateLine(line:string):void;
-  finalize(node:Block,lineNumber:number):void;
-  processInlines(node:Block):void;
-  blocks:{document:{finalize(cursor:Cursor,node:Block):void}};
-}
-type RawBlock=Block&{_open:boolean;_isFenced?:boolean;_fenceOffset?:number;_fenceChar?:string;_string_content:string|null};
 function escapeText(text:string){
   return text.replace(/\0/g,'\ufffd').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
-function cursor(refs:Record<string,unknown>):Cursor {
-  const p=new Reader() as unknown as Cursor;
-  p.tip=p.oldtip=p.lastMatchedContainer=p.doc;
-  p.refmap=refs;
-  return p;
-}
-function close(p:Cursor){
-  while(p.tip)p.finalize(p.tip,p.lineNumber);
-}
-type PendingBlock={index:number;doc:Block;raw:Map<RawBlock,string>;labels:Set<string>};
+type PendingBlock={index:number;doc:Block;raw:Map<Block,string>;labels:Set<string>};
 
 /** Each completed source line enters the persistent parser exactly once.
  * Only the open tail needs speculative parsing. Finalized blocks with unresolved
  * reference links are indexed by label and revised when that label is defined. */
 class IncrementalMarkdown implements MarkdownOutputStream {
-  private readonly reader:Cursor;
+  private readonly reader:BlockReader;
   private readonly renderer=new HtmlRenderer();
   private readonly references:Record<string,unknown>=Object.create(null);
   private readonly waiting=new Map<string,Set<PendingBlock>>();
@@ -63,14 +40,15 @@ class IncrementalMarkdown implements MarkdownOutputStream {
   private readonly openLines=new Map<number,string>();
   private readonly changes=new Map<number,string|null>();
   private ended=false;
-  private fence?:{node:RawBlock;prefix:string;extraLF:boolean};
+  private fence?:{node:Block;char:string;prefix:string;extraLF:boolean};
+  private provisional?:{prefix:string;suffix:string};
   private continuation?:{index:number;prefix:string;suffix:string;spaces:string};
   private budget=1024;
   private openLength=0;
   private projected=0;
   private extension?:{index:number;append?:string;tail?:string;beforeLF?:boolean};
   constructor(private readonly options:MarkdownOptions){
-    this.reader=cursor(new Proxy(this.references,{
+    this.reader=new BlockReader(new Proxy(this.references,{
       get:(map,label)=>{
         const value=Reflect.get(map,label);
         if(this.reading&&value===undefined&&typeof label==='string')this.reading.labels.add(label);
@@ -93,11 +71,11 @@ class IncrementalMarkdown implements MarkdownOutputStream {
     }
     this.changes.set(index,html);
   }
-  private render(document:Block,p:Cursor){
+  private render(document:Block,p:BlockReader){
     // Tables are a narrow host extension, never applied inside code/HTML blocks.
-    const paragraph=document.firstChild as RawBlock|null;
+    const paragraph=document.firstChild;
     if(this.options.tables&&paragraph?.type==='paragraph'&&!paragraph.next){
-      const source=paragraph._string_content;
+      const source=textSource(paragraph);
       if(source?.startsWith('|')){
         const table=this.table(source,p);
         if(table!==undefined)return table;
@@ -107,15 +85,15 @@ class IncrementalMarkdown implements MarkdownOutputStream {
     if(this.options.strikethrough)strikethrough(document);
     return this.renderer.render(document);
   }
-  private table(raw:string,p:Cursor){
+  private table(raw:string,p:BlockReader){
     const lines=raw.trimEnd().split('\n');
     if(lines.length<2||lines.some(line=>!line.trim().startsWith('|')))return;
     const rows=lines.map(line=>line.trim().slice(1).replace(/(?<!\\)\|$/,'').split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\\|/g,'|')));
     const [heads,markers,...data]=rows;
     if(!heads.length||heads.length!==markers.length||!markers.every(x=>/^:?-{3,}:?$/.test(x)))return;
     const row=(cells:string[],tag:string)=>'<tr>'+heads.map((_,i)=>{
-      const cell=new Block('paragraph') as RawBlock;
-      cell._string_content=cells[i]??'';
+      const cell=new Block('paragraph');
+      setSource(cell,cells[i]??'');
       const wrapper=new Block('document');wrapper.appendChild(cell);
       p.processInlines(wrapper);
       if(this.options.strikethrough)strikethrough(wrapper);
@@ -135,7 +113,7 @@ class IncrementalMarkdown implements MarkdownOutputStream {
     record.labels.clear();
     for(const [block,text] of record.raw){
       while(block.firstChild)block.firstChild.unlink();
-      block._string_content=text;
+      setSource(block,text);
     }
     this.reading=record;
     const html=this.render(record.doc,this.reader);
@@ -152,18 +130,19 @@ class IncrementalMarkdown implements MarkdownOutputStream {
   }
   private seal(){
     const p=this.reader;
-    while(p.doc.firstChild&&!(p.doc.firstChild as RawBlock)._open){
+    while(p.doc.firstChild&&!isOpen(p.doc.firstChild)){
       const block=p.doc.firstChild;
       block.unlink();
       const doc=new Block('document');doc.appendChild(block);
       // Resolve definitions in the committed block before consuming its inline text.
-      p.blocks.document.finalize(p,doc);
+      p.definitions(doc);
       if(!doc.firstChild)continue;
-      const raw=new Map<RawBlock,string>();
+      const raw=new Map<Block,string>();
       const walker=doc.walker();
       for(let e=walker.next();e;e=walker.next()){
-        const n=e.node as RawBlock;
-        if(e.entering&&(n.type==='paragraph'||n.type==='heading')&&typeof n._string_content==='string')raw.set(n,n._string_content);
+        const n=e.node;
+        const source=textSource(n);
+        if(e.entering&&(n.type==='paragraph'||n.type==='heading')&&source!==null)raw.set(n,source);
       }
       this.resolve({index:this.sealed++,doc,raw,labels:new Set()});
     }
@@ -208,7 +187,7 @@ class IncrementalMarkdown implements MarkdownOutputStream {
   private extendFence(chunk:string){
     const c=this.fence;
     if(!c||!chunk||this.reader.tip!==c.node||chunk.includes('\r')||
-       this.pendingLine.slice(0,4).includes(c.node._fenceChar!))return false;
+       this.pendingLine.slice(0,4).includes(c.char))return false;
     const index=this.sealed;
     const beforeLF=c.extraLF;
     c.extraLF=!!this.pendingLine;
@@ -237,21 +216,28 @@ class IncrementalMarkdown implements MarkdownOutputStream {
        this.tailCount===this.sealed+1&&chunk&&!this.changes.has(this.sealed)){
       const index=this.sealed;
       const tail=chunk.replace(/\0/g,'\ufffd');
-      const previous=this.visible.get(index)!;
-      const html=previous.startsWith('<p>')&&previous.endsWith('</p>\n')
-        ?previous.slice(0,-5)+escapeText(tail)+'</p>\n':previous+escapeText(tail);
+      // Split the wrapper once per checkpoint, not once per chunk: repeatedly
+      // slicing the previous rope here would flatten an unclosed paragraph.
+      if(!this.provisional){
+        const previous=this.visible.get(index)!;
+        this.provisional=previous.startsWith('<p>')&&previous.endsWith('</p>\n')
+          ?{prefix:previous.slice(0,-5),suffix:'</p>\n'}:{prefix:previous,suffix:''};
+      }
+      this.provisional.prefix+=escapeText(tail);
+      const html=this.provisional.prefix+this.provisional.suffix;
       this.extension={index,tail};
       this.visible.set(index,html);this.changes.set(index,html);
       return;
     }
+    this.provisional=undefined;
     this.projected=this.sealed;
     this.budget=length>=1024?Math.ceil(length*1.5):1024;
     let index=this.sealed;
     if(!this.ended&&(this.pendingLine||this.openLines.size)){
-      const p=cursor(Object.create(this.references));
+      const p=new BlockReader(Object.create(this.references));
       for(const line of this.openLines.values())p.incorporateLine(line);
       if(this.pendingLine)p.incorporateLine(this.pendingLine);
-      close(p);
+      p.close();
       while(p.doc.firstChild){
         const node=p.doc.firstChild;node.unlink();
         const doc=new Block('document');doc.appendChild(node);
@@ -260,13 +246,14 @@ class IncrementalMarkdown implements MarkdownOutputStream {
     }
     for(let i=this.tailCount-1;i>=index;i--)this.record(i,null);
     this.tailCount=index;
-    const tip=this.reader.tip as RawBlock|null;
-    if(tip&&tip===this.reader.doc.firstChild&&tip._isFenced&&tip._fenceOffset===0&&
-       !this.pendingLine.slice(0,4).includes(tip._fenceChar!)&&!this.ignoreLF){
+    const tip=this.reader.tip;
+    const char=fenceChar(tip);
+    if(tip&&tip===this.reader.doc.firstChild&&char&&
+       !this.pendingLine.slice(0,4).includes(char)&&!this.ignoreLF){
       const extraLF=!!this.pendingLine;
       const suffix=(extraLF?'\n':'')+'</code></pre>\n';
       const html=this.visible.get(this.sealed);
-      if(html?.endsWith(suffix))this.fence={node:tip,prefix:html.slice(0,-suffix.length),extraLF};
+      if(html?.endsWith(suffix))this.fence={node:tip,char,prefix:html.slice(0,-suffix.length),extraLF};
     }
     if(!this.ended&&index>this.sealed&&this.pendingLine&&!/(?:^|\s|>)\d{1,9}$|</.test(this.pendingLine)){
       const html=this.visible.get(index-1)??'';
@@ -315,9 +302,9 @@ class IncrementalMarkdown implements MarkdownOutputStream {
       if(this.pendingLine)this.line(this.pendingLine);
       this.pendingLine='';
       // Close non-document blocks here so each is finalized exactly once.
-      while(this.reader.tip&&this.reader.tip!==this.reader.doc)this.reader.finalize(this.reader.tip,this.reader.lineNumber);
+      this.reader.close(false);
       this.seal();
-      close(this.reader);
+      this.reader.close();
       this.ended=true;
       this.openLines.clear();
       this.waiting.clear();

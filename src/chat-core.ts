@@ -1,24 +1,23 @@
+import {fieldPolicy, type FieldModes} from './field-policy.js';
+export type {FieldModes} from './field-policy.js';
 import {createIdentityResolver} from './identity.js';
 import {hasContent} from './data-path.js';
 /** Framework-independent reducer used by host-side projections. */
 import { FieldRenderer, messageFieldTag } from './field-renderer.js';
-import { messageRecord, metadataKey, ownArrayEntries, plainData } from './data-boundary.js';
+import { messageRecord, metadataKey, ownArrayEntries } from './data-boundary.js';
 import { pickPath } from './path-utils.js';
 import {
-  mergeStreamed as mergeOwn, getIncomingId, getIncomingRole, hasMeaningfulContent,
+  mergeStreamed, getIncomingId, getIncomingRole, hasMeaningfulContent,
 } from './streaming-helpers.js';
 
-export { FieldRenderer, messageFieldTag, metadataKey, pickPath, getIncomingId, getIncomingRole, hasMeaningfulContent };
-export function mergeStreamed(target: unknown, source: unknown) {
-  return mergeOwn(plainData(target), plainData(source));
-}
-
+export { mergeStreamed, FieldRenderer, messageFieldTag, metadataKey, pickPath, getIncomingId, getIncomingRole, hasMeaningfulContent };
 export interface ChatEngineOptions {
   idField?: string | null;     // default 'message.message_id'
   roleField?: string;          // default 'role'
   contentField?: string | null;
   splitOnRoleChange?: boolean;
   contentMode?:'delta'|'snapshot';
+  fieldModes?:FieldModes;
 }
 
 
@@ -36,14 +35,16 @@ export type RowChange={row:ChatRow;created:boolean;complete:boolean};
 export class ChatEngine {
   private messages: Record<string,unknown>[]=[];
   private index=new Map<string,number>();
+  private readonly policy:ReturnType<typeof fieldPolicy>;
   private identify:ReturnType<typeof identity>;
   private readonly options:ChatEngineOptions;
   constructor(options: ChatEngineOptions={}) {
+    this.policy=fieldPolicy(options.contentMode,options.fieldModes);
     this.options={idField:options.idField,roleField:options.roleField,contentField:options.contentField,
       splitOnRoleChange:options.splitOnRoleChange,contentMode:options.contentMode};
     this.identify=identity(this.options);
   }
-  getMessages():any[]{return this.messages;}
+  getMessages():Record<string,unknown>[]{return this.messages;}
   reset(){this.messages=[];this.index.clear();this.identify=identity(this.options);}
   find(id:string,role?:string){
     const idx=this.index.get(rowKey(id,role,!!this.options.splitOnRoleChange));
@@ -74,7 +75,7 @@ export class ChatEngine {
     this.messages[index]=final;
     return final;
   }
-  feed(input:unknown,changed?:(change:RowChange)=>void):any[]{
+  feed(input:unknown,changed?:(change:RowChange)=>void):Record<string,unknown>[]{
     // Validate the batch first; invalid host data cannot partially advance the UI.
     const frames=(Array.isArray(input)?ownArrayEntries(input):[input]).map(messageRecord);
     const next=this.messages.slice();
@@ -86,7 +87,7 @@ export class ChatEngine {
       const key=rowKey(id,role,!!this.options.splitOnRoleChange);
       const index=this.index.get(key);
       const previous=index===undefined?undefined:next[index];
-      const row:ChatRow=mergeOwn(previous??{},data,this.options.contentMode??'delta');
+      const row=this.policy.merge(previous??{},data) as ChatRow;
       row.id=id;row.role=role;
       const complete=!!(data.complete||data.done||data.type==='done');
       if(complete||previous?.complete)row.complete=complete;

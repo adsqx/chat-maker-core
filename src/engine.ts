@@ -2,14 +2,14 @@ import {projections} from './projection.js';
 import type {Change,WireField} from './templates.js';
 import {FieldCodec, fieldText} from './render-field.js';
 import {readFrames} from './transport.js';
-import {pickData,DEFAULT_MESSAGE_PATH} from './data-path.js';
+import {DEFAULT_MESSAGE_PATH,hasContent} from './data-path.js';
 import {createIdentityResolver} from './identity.js';
 import {defaultBatchCost,defaultBatchMs} from './options.js';
 import type {StreamRequest,CompletedMessage} from './types.js';
 import type {HtmlOp} from './html-ops.types.js';
 
 type Patch={key:number;slot?:number;selected?:unknown;field?:string;id?:string;role?:string;reset?:boolean;ops:HtmlOp[]};
-export type Packet={run:number;patches:Patch[];done?:boolean;error?:string;messages?:CompletedMessage[]};
+export type Packet={run:number;patches:Patch[];done?:boolean;error?:string;messages?:CompletedMessage[];messageKeys?:number[]};
 export type Command={run:number;slots?:WireField[];change?:Change;request?:StreamRequest;capture?:boolean};
 type Field={key:number;slot?:number;field?:string;id:string;role:string;codec:FieldCodec;content:string};
 /** The same byte-to-patch path executes in either realm. No message snapshots cross realms. */
@@ -37,6 +37,7 @@ export async function consume(run:number,req:StreamRequest,signal:AbortSignal,se
     const patches=[...pending.values()];
     pending.clear();
     send({run,patches,done,
+      messageKeys:done&&capture&&hasConditions?[...fields.values()].map(f=>f.key):undefined,
       messages:done&&capture?[...fields.values()].map(({id,role,content,field})=>({id,role,content,complete:true,...(field===undefined?{}:{field})})):undefined});
   }
   function patch(f:Field){
@@ -54,16 +55,23 @@ export async function consume(run:number,req:StreamRequest,signal:AbortSignal,se
   }
   let ended=false,hasRequired=false;
   const contract=slots?req.templateProtocol:undefined;
-  const dynamic=slots&&projections(slots,(slot,id,role,value,isDelta)=>{
-    const text=fieldText(value,!slot.custom);
-    if(slot.custom||text||value==='')update(id,role,text,isDelta?'delta':'snapshot',slot.name,slot,value);
+  const paths=slots??[
+    {key:0,path:req.contentField||DEFAULT_MESSAGE_PATH,custom:false},
+    ...(req.additionalFields??[]).map(({path,name,contentMode},i)=>({key:i+1,path,name,contentMode,custom:false})),
+  ];
+  let hasConditions=false;
+  const projection=projections(paths,(slot,id,role,value,isDelta)=>{
+    if(slot.conditional)hasConditions=true;
+    const targetRole=slots?role:req.additionalFields?.[slot.key-1]?.role??slot.name??role;
+    const text=slot.custom&&typeof value==='object'?'':fieldText(value,slot.path!==DEFAULT_MESSAGE_PATH);
+    update(id,targetRole,text,isDelta?'delta':'snapshot',slot.name,slots?slot:undefined,value);
   },key=>{
     for(const [lookup,f] of fields)if(f.slot===key){fields.delete(lookup);pending.delete(f.key);updates.delete(f);}
-  });
+  },req,!!slots);
   let nextKey=0;
-  if(dynamic)ready?.(change=>{
+  if(slots)ready?.(change=>{
     if(signal.aborted||ended)return;
-    try{dynamic.change(change);flush();}
+    try{projection.change(change);flush();}
     catch(error){stop();send({run,patches:[],error:error instanceof Error?error.message:'Projection failed'});}
   });
   function maybeFlush(){
@@ -78,29 +86,10 @@ export async function consume(run:number,req:StreamRequest,signal:AbortSignal,se
     if(contract&&data.turnId!==contract.turnId)return;
     if(contract&&data.type==='done'){ended=true;return;}
     if(data.error||data.type==='error')throw Error('Provider stream error');
-    if(dynamic){
-      if(contract?.requireRole&&data.type===contract.requireRole&&typeof data.delta==='string'&&data.delta.trim())hasRequired=true;
-      const {id,role}=identity(data,true);
-      dynamic.accept(id,role,data);
-      maybeFlush();return;
-    }
-    const raw=pickData(data,req.contentField||DEFAULT_MESSAGE_PATH)??(req.contentMode==='snapshot'&&!req.contentField&&data.content===''?'':undefined);
-    const value=fieldText(raw,!!req.contentField);
-    const hasText=raw!=null&&(!!value||req.contentMode==='snapshot');
-    const {id,role}=identity(data,hasText);
-    let extra=false;
-    if(req.additionalFields?.length){
-      for(const field of req.additionalFields){
-        const rawField=pickData(data,field.path);
-        if(rawField==null)continue;
-        const text=fieldText(rawField,true);
-        if(!text&&!(rawField===''&&field.contentMode==='snapshot'))continue;
-        extra=true;
-        update(id,field.role??field.name,text,field.contentMode,field.name);
-      }
-    }
-    if(hasText)update(id,role,value,req.contentMode);
-    if(!hasText&&!extra)return;
+    if(contract?.requireRole&&data.type===contract.requireRole&&typeof data.delta==='string'&&data.delta.trim())hasRequired=true;
+    const {id,role}=identity(data,!!slots||hasContent(data,req.contentField)||
+      !!req.additionalFields?.some(field=>hasContent(data,field.path)));
+    projection.accept(id,role,data);
     maybeFlush();
   }
   function update(id:string,role:string,value:string,mode?:'snapshot'|'delta',field?:string,slot?:WireField,selected?:unknown){
@@ -109,12 +98,12 @@ export async function consume(run:number,req:StreamRequest,signal:AbortSignal,se
     let f=fields.get(lookup);
     if(!f){
       if(fields.size>=1024)throw Error('Too many messages');
-      f={key:nextKey++,id,role,field,slot:slot?.key,codec:new FieldCodec(!!slot),content:''};
+      f={key:nextKey++,id,role,field,slot:slot?.key,codec:new FieldCodec(),content:''};
       fields.set(lookup,f);
       const p=patch(f);p.id=id;p.role=role;if(field!==undefined)p.field=field;
     }else if(role!==f.role){f.role=role;patch(f).role=role;}
+    if(slot?.custom||slot?.conditional)patch(f).selected=selected;
     if(slot?.custom){
-      patch(f).selected=selected;
       if(capture)f.content=value;
       cost+=typeof selected==='string'?selected.length:32;
       return;

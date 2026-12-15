@@ -12,7 +12,7 @@ npm test
 npm pack
 ```
 
-Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.12.tgz`. For a Git installation pin a reviewed revision, e.g. `npm install 'git+https://github.com/adsqx/chat-maker-core.git#COMMIT_SHA'` after replacing the placeholder. The Git package builds via `prepare`; lifecycle scripts must be allowed. Applications should install a single copy alongside their chosen adapter. This is not a claim of npm registry availability.
+Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.13.tgz`. For a Git installation pin a reviewed revision, e.g. `npm install 'git+https://github.com/adsqx/chat-maker-core.git#COMMIT_SHA'` after replacing the placeholder. The Git package builds via `prepare`; lifecycle scripts must be allowed. Applications should install a single copy alongside their chosen adapter. This is not a claim of npm registry availability.
 
 ## Stream one answer
 
@@ -54,6 +54,35 @@ Each binding owns one empty, non-overlapping HTML block. With no bindings, no pr
 
 Pass a completion callback to `start` to receive normalized selected text records once; use `id`, `role` and `field` as a composite key. Move retained live articles to history before unbinding. The separate `connectChatHistory` API bridges the single-host mode into lifecycle-managed history slots. For turn-based NDJSON only, `templateProtocol` may verify `turnId`, require a final `type: "done"`, and require a matching event type with nonempty `delta`.
 
+## Field updates in stream.13
+
+Use the same **fieldModes** map at `new ChatEngine({fieldModes})`, on a framework ChatMaker, or in the **request** passed to `start`. The library never derives update rules from provider code.
+
+```ts
+import type {FieldModes} from '@adsq/chat-maker-core';
+
+const fieldModes = {
+  'tool.matches': 'snapshot',
+  'parts[0].reasoning': 'delta',
+  'meta.status': 'snapshot',
+} satisfies FieldModes;
+
+chat.bind<string>({
+  host: document.createElement('aside'),
+  path: 'meta.status',
+  when: (status, {role}) => role === 'assistant' && status !== 'idle',
+  select: status => status.toUpperCase(),
+});
+await chat.start({ url: '/api/chat', fieldModes });
+```
+
+- Missing means unchanged. Explicit `null` clears the branch, even in delta mode. A selector with `||` can then resolve the next available branch. If no branch remains, the old projection is cleared. Zero and false are values.
+- The default is still delta for text, including repeated tokens. Identifier metadata, `status`, and `results` are replacements by default. Override with a concrete path, e.g. `{ status: 'delta' }`. Use the real path in the data, not a fallback expression. A rule for a whole object or array in snapshot mode replaces the entire subtree, so omitted entries there disappear. Use leaf rules to retain sibling fields.
+- Delta lists of plain objects merge by numeric index or position. Other delta lists append. Declare a replacing list, such as `tool.matches`, as a snapshot even when only one nested label is visible. Arrays are bounded to 16,384 entries; at most 256 path overrides are accepted.
+- An explicit binding or auxiliary field `contentMode` takes precedence for that projection. Template streams retain alternate in-memory views for late bindings until the turn ends; ordinary streams retain only selected top-level branches. No replay log is sent to the host.
+- `when` is a synchronous trusted host predicate on the selected raw value **before** `select` and `render`. False hides the article and omits it from completion history. Null clears it without calling the callbacks. With `when` alone the same safe Markdown writer remains active. A custom selector without a renderer writes plain text. A custom renderer owns its nodes. Neither callback functions nor executable template syntax are transferred to the Worker.
+- A predicate is presentation logic, not access control. The selected value reaches the host even when hidden. Selecting an object explicitly selects its subtree; prefer narrow paths. For conditions involving multiple fields, compose bindings or use a framework-owned template.
+
 ## Limits and safety
 
 - Batch options at initialization may be overridden per request. `batchMs`: 0–50 ms, default 16; 0 flushes each frame with output. `maxBatchCost`: 1–1,048,576, default 65,536. The soft budget counts UTF-16 units of selected input text (32 for a custom non-text selection) at frame boundaries, not transport bytes, generated markup or model tokens. Direct HTTP streams materialize queued field changes once per flush; the first available update and completion are immediate.
@@ -72,7 +101,7 @@ Use `contentMode: 'delta'` for fragments (including identical adjacent fragments
 
 HTTP inputs share the same reader and frame decoder. Host calls to feed supply already-decoded records and do not initiate network requests. Separate browser/module Worker environments compile the shared code for their own runtime; they do not share mutable parser instances. The first-party adapters use the shared default path and MessageField renderer if no custom row template is supplied. The fallback projects common response text fields (see `DEFAULT_MESSAGE_PATH`), not arbitrary objects. Use an explicit `contentField` to replace it. Native interpolation and JSX text are intentionally plain, not an alternative Markdown engine.
 
-## Markdown and migration to stream.12
+## Markdown since stream.12
 
 - All default body renderers use one incremental parser. The block reader uses pinned commonmark.js 0.31.2 cursor methods; upgrade it only together with the compatibility and split tests. Complete lines advance a persistent cursor. Open blocks are provisional: a Setext underline can change a paragraph, and later definitions revise previously unresolved links. Only the dependent blocks are revisited for a late definition.
 - The parser can fast-extend plain text and unindented open fenced code. For large ambiguous open blocks after 1,024 UTF-16 units, provisional text stays visible while speculative formatting can wait for geometric size checkpoints or block closure. A huge unclosed block can still require a large reconciliation. Active blocks and unresolved reference dependencies consume memory; this is not constant-memory parsing.
@@ -80,3 +109,8 @@ HTTP inputs share the same reader and frame decoder. Host calls to feed supply a
 - The low-level parser exposes unsanitized intermediate HTML. `output` is an irreversible serialized prefix, not live plaintext. It can be delayed by unresolved references. For low-level inspection, enable `interactive` for revisable, indexed `patches`; a null block removes an obsolete tail. `snapshot()` reports cumulative output and pending line, not the old mutable grammar internals. Prefer `FieldCodec` and `SafeDomOps.applyPatch` to consuming ops by hand: block revisions and suffix extensions are new wire operations. Update all deployed Worker assets together with the package.
 - Serialization and display policy differ. Raw tags are tokenized, not inserted as HTML; unsupported tags and attributes are dropped, text can remain. No image, script, SVG, event-handler or arbitrary style injection. Only absolute HTTPS links without credentials are enabled. The writer patches a dedicated block wrapper per top-level block. Raw specification results are not a claim that restricted browser DOM reproduces all HTML.
 - To verify exact serialization and live patch reconstruction, download the official [0.31.2 JSON corpus](https://spec.commonmark.org/0.31.2/spec.json) and run `node scripts/check-commonmark.mjs /path/to/spec.json` after building. The script checks the corpus SHA-256, all 652 examples, individual UTF-16 units and every two-part split, with and without chat extensions. No runtime normalization or downloaded executable code is used.
+
+
+## Verification
+
+Run `npm ci` and `npm run test:ci` with Node 22+. CI downloads only the versioned specification JSON and verifies its SHA-256 before parsing. For offline verification use `npm test` followed by `npm run verify:commonmark -- /path/to/spec.json`. The runtime adapter checks the incremental cursor contract at construction; a mismatched CommonMark build fails with a diagnostic. Update parser pins and verified fixtures together.

@@ -1,7 +1,7 @@
 {
   "name": "@adsq/chat-maker-core",
   "description": "Framework-independent incremental chat streams, host field projection and optional Web Worker",
-  "version": "0.0.0-stream.12",
+  "version": "0.0.0-stream.13",
   "type": "module",
   "sideEffects": [
     "./stream/stream.worker.mjs"
@@ -31,7 +31,9 @@
   "scripts": {
     "prepare": "npm run build",
     "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "verify:commonmark": "node scripts/verify-commonmark.mjs",
+    "test:ci": "npm test && npm run verify:commonmark"
   },
   "devDependencies": {
     "@types/commonmark": "0.27.10",
