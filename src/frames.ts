@@ -1,3 +1,4 @@
+import {plainData} from './data-boundary.js';
 export type Framing="ndjson"|"sse";
 export type Frame = {kind:"message";value:Record<string,unknown>}|{kind:"done"};
 
@@ -5,24 +6,8 @@ const excluded=new Set(["__proto__","prototype","constructor"]);
 export const isSafeKey=(key:string)=>!excluded.has(key);
 
 /** Build only ordinary data objects, bound nesting, never read inherited/accessor values. */
-export function safePayload(value:unknown,level=0):unknown {
-  if(level>48)throw new Error("Zbyt zagnieżdżona ramka.");
-  if(value===null||typeof value==="string"||typeof value==="boolean"||typeof value==="number")return value;
-  if(value===undefined)return undefined;
-  if(Array.isArray(value)){
-    if(value.length>16384)throw new Error("Zbyt duża tablica w ramce.");
-    return value.map(v=>safePayload(v,level+1));
-  }
-  if(typeof value!=="object")throw new Error("Nieprawidłowa ramka danych.");
-  const out:Record<string,unknown>={};
-  for(const key of Object.keys(value)){
-    if(!isSafeKey(key))continue;
-    const desc=Object.getOwnPropertyDescriptor(value,key);
-    if(!desc||!("value" in desc))continue;
-    if(key==="index"&&typeof desc.value==="number"&&(!Number.isInteger(desc.value)||desc.value<0||desc.value>=16384))continue;
-    out[key]=safePayload(desc.value,level+1);
-  }
-  return out;
+export function safePayload(value:unknown):unknown {
+  return plainData(value);
 }
 
 export class ProtocolFrames {

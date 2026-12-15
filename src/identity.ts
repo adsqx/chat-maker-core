@@ -2,7 +2,7 @@ import {getId,getRole,pickData} from './data-path.js';
 import type {StreamRequest} from './types.js';
 
 /** A role header can be a separate frame. Never apply a different ID's role. */
-export function createIdentityResolver(req:StreamRequest){
+export function createIdentityResolver(req:Pick<StreamRequest,"idField"|"roleField">){
   let lastId='message';
   const roles=new Map<string,string>();
   const explicitRole=req.roleField??'role||choices[0].delta.role||choices[0].message.role||delta.role';

@@ -12,7 +12,7 @@ npm test
 npm pack
 ```
 
-Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.10.tgz`. For a Git installation pin a reviewed revision, e.g. `npm install 'git+https://github.com/adsqx/chat-maker-core.git#COMMIT_SHA'` after replacing the placeholder. The Git package builds via `prepare`; lifecycle scripts must be allowed. Applications should install a single copy alongside their chosen adapter. This is not a claim of npm registry availability.
+Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.11.tgz`. For a Git installation pin a reviewed revision, e.g. `npm install 'git+https://github.com/adsqx/chat-maker-core.git#COMMIT_SHA'` after replacing the placeholder. The Git package builds via `prepare`; lifecycle scripts must be allowed. Applications should install a single copy alongside their chosen adapter. This is not a claim of npm registry availability.
 
 ## Stream one answer
 
@@ -58,6 +58,16 @@ Pass a completion callback to `start` to receive normalized selected text record
 
 - Batch options at initialization may be overridden per request. `batchMs`: 0–50 ms, default 16; 0 flushes each frame with output. `maxBatchCost`: 1–1,048,576, default 65,536. A soft budget counts UTF-16 text units and 32 per markup operation at frame boundaries, not bytes or model tokens.
 - Optional `highlightMs` marks only the latest appended batch with CSS `::highlight(adsq-chat-new)`. Provide a stylesheet rule. Off by default, disabled for reduced motion or missing browser support.
-- Template selection uses iterative traversal. Limits on bytes, frame size, ID count and array width still apply. Legacy root and fixed-field APIs have separate defensive limits.
+- Path selection is iterative. A selector may be up to 65,536 UTF-16 code units; work is also bounded by bytes, frame size, ID count and array width. Host records passed to feed are copied with a 16,384-entry and 2,000,000-character budget.
 - Root exports include `ChatEngine` for predecoded data and `FieldRenderer`. The lower-level `/runtime` exports are for integration authors. The Markdown parser implements a streaming dialect, not full CommonMark. It emits intermediate markup, **not sanitized HTML**. Use the tokenizer and allowlisted DOM writer, never an HTML injection sink.
 - The test suite uses local fixtures and mocked fetch. It does not certify third-party provider behavior or browser-specific rendering.
+
+## Rendering contract
+
+The same FieldCodec handles deltas and full-field snapshots for the framework MessageField APIs, template bindings, direct streams and the Angular Worker transports. It owns a Markdown parser, incremental HTML tokenizer and completion state per selected field. SafeDomOps applies the resulting operations; it never assigns the answer to an HTML injection sink. Ordinary appends extend a text node up to 4096 UTF-16 units. Highlighted batches use separate text nodes to keep their ranges precise. Switching the selected path or replacing an incompatible snapshot resets that field, not the whole conversation. A custom render callback is host code rather than a second library renderer.
+
+An explicit path may be bare (`key.key2.key3`) or delimited (`{{key.key2.key3}}`). Numeric indexes and a fallback such as `{{items[0].label || title}}` work in both forms. These are selectors, **not** interpolation of an arbitrary string or executable JavaScript. Keep the selector in a variable if your framework would interpret the braces.
+
+Use `contentMode: 'delta'` for fragments (including identical adjacent fragments), or `'snapshot'` for replacements. Use stable IDs and set `splitOnRoleChange` for different roles sharing a message ID. A missing ID may continue the previous message. The root reducer retains host records for custom templates. Stream template bindings project explicitly selected fields instead; a custom object selector selects the entire subtree. These contracts differ in what is retained and transported, not in how default Markdown is rendered.
+
+HTTP inputs share the same reader and frame decoder. Host calls to feed supply already-decoded records and do not initiate network requests. Separate browser/module Worker environments compile the shared code for their own runtime; they do not share mutable parser instances. The included tests check this chat dialect, not full CommonMark conformance.

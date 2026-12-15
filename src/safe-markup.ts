@@ -41,6 +41,11 @@ export class SafeDomOps{
     const visible=decodeEntities(pending?joined.slice(0,pending.index):joined);
     if(visible)this.appendText(visible);
   }
+  applyPatch(patch:{reset?:boolean;ops?:readonly HtmlOp[];complete?:boolean}){
+    if(patch.reset)this.reset();
+    if(patch.ops?.length)this.applyOps(patch.ops);
+    if(patch.complete)this.finish();
+  }
   applyOps(ops:readonly HtmlOp[]){
     for(const op of ops){
       if(op.type==="text"){this.text(op.content);continue;}

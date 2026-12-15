@@ -1,7 +1,6 @@
 /** Bound and project host/provider values to ordinary, own JSON-like data. */
 const unsafeKeys = new Set(["__proto__", "prototype", "constructor"]);
 const maxEntries = 16_384;
-const maxDepth = 48;
 const maxChars = 2_000_000;
 type Scalar = string | number | boolean | null;
 export type Plain = Scalar | Plain[] | DataRecord;
@@ -11,42 +10,43 @@ export function ownValue(value: unknown, key: string): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   return descriptor && "value" in descriptor ? descriptor.value : undefined;
 }
-const invalid = Symbol("invalid data");
-function project(value: unknown, budget: {entries: number; chars: number}, depth = 0): Plain | typeof invalid {
-  if (depth > maxDepth || --budget.entries < 0) throw new RangeError("Chat frame exceeds the data limits");
-  if (value === null || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return value;
-  if (typeof value === "string") {
-    if ((budget.chars -= value.length) < 0) throw new RangeError("Chat frame exceeds the data limits");
-    return value;
-  }
-  if (typeof value !== "object" || value === null) return invalid;
-  if (Array.isArray(value)) {
-    if (value.length > maxEntries) throw new RangeError("Chat frame exceeds the data limits");
-    const out: Plain[] = [];
-    for (let i=0; i<value.length; i++) {
-      const part = project(ownValue(value, String(i)), budget, depth + 1);
-      out.push(part === invalid ? null : part);
+/** Bound work by payload size and entry count, not the nesting level. */
+export function plainData(value:unknown):Plain|undefined {
+  const todo:{source:object;out:DataRecord|Plain[]}[]=[];
+  let chars=maxChars,entries=maxEntries;
+  function take(input:unknown):Plain|undefined{
+    if(--entries<0)throw new RangeError("Chat frame exceeds the data limits");
+    if(input===null||typeof input==='boolean'||typeof input==='number'&&Number.isFinite(input))return input;
+    if(typeof input==='string'){
+      if((chars-=input.length)<0)throw new RangeError("Chat frame exceeds the data limits");
+      return input;
     }
-    return out;
+    if(!input||typeof input!=='object')return;
+    if(Array.isArray(input)){
+      if(input.length>maxEntries)throw new RangeError('Chat frame exceeds the data limits');
+      const out:Plain[]=[];todo.push({source:input,out});return out;
+    }
+    const proto=Object.getPrototypeOf(input);
+    if(proto!==null&&Object.getPrototypeOf(proto)!==null)return;
+    const out:DataRecord=Object.create(null);todo.push({source:input,out});return out;
   }
-  const proto = Object.getPrototypeOf(value);
-  // Cross-realm JSON records have their own Object.prototype: its parent is null.
-  if (proto !== null && Object.getPrototypeOf(proto) !== null) return invalid;
-  const out: DataRecord = Object.create(null);
-  for (const key of Object.keys(value)) {
-    if (unsafeKeys.has(key)) continue;
-    if ((budget.chars -= key.length) < 0) throw new RangeError("Chat frame exceeds the data limits");
-    const input = ownValue(value,key);
-    if (key === "index" && typeof input === "number" && (!Number.isInteger(input) || input < 0 || input >= maxEntries)) continue;
-    const part = project(input, budget, depth + 1);
-    if (part !== invalid) out[key] = part;
+  const result=take(value);
+  while(todo.length){
+    const {source,out}=todo.pop()!;
+    if(Array.isArray(out)){
+      for(let i=0;i<(source as unknown[]).length;i++)out.push(take(ownValue(source,String(i)))??null);
+      continue;
+    }
+    for(const key of Object.keys(source)){
+      if(unsafeKeys.has(key))continue;
+      if((chars-=key.length)<0)throw new RangeError('Chat frame exceeds the data limits');
+      const input=ownValue(source,key);
+      if(key==='index'&&typeof input==='number'&&(!Number.isInteger(input)||input<0||input>=maxEntries))continue;
+      const item=take(input);
+      if(item!==undefined)out[key]=item;
+    }
   }
-  return out;
-}
-export function plainData(value: unknown): Plain | undefined {
-  // Host code is trusted. Proxy traps are not a serialization interface.
-  const result = project(value, {entries:maxEntries, chars:maxChars});
-  return result === invalid ? undefined : result;
+  return result;
 }
 export function messageRecord(value: unknown): DataRecord | undefined {
   const data = plainData(value);
