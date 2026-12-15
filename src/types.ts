@@ -1,3 +1,5 @@
+import type {FieldModes} from './field-policy.js';
+export type {FieldModes} from './field-policy.js';
 export type StreamMode = 'main' | 'worker';
 export interface StreamBatchOptions {
   /** Timer in milliseconds (0..50). 0 flushes on every frame with output. Default 16. */
@@ -26,6 +28,8 @@ export interface StreamOptions extends StreamBatchOptions {
 }
 export type ChatStreamOptions = StreamOptions;
 export interface StreamRequest extends StreamBatchOptions {
+  /** Per-path override, e.g. { status: "snapshot", "message.text": "delta" }. */
+  fieldModes?:FieldModes;
   /** Optional NDJSON turn contract, checked before any field projection. */
   templateProtocol?:{turnId:string;requireDone?:boolean;requireRole?:string};
   /** Override the instance projection for this run; [] explicitly disables it. */
@@ -64,6 +68,7 @@ export interface StreamHistoryPort {
   commit(messages:CompletedMessage[]):HTMLElement[]|Promise<HTMLElement[]>;
 }
 
+export type FieldMeta = Readonly<{id:string;role:string}>;
 export interface TemplateField<Raw=unknown,Selected=Raw>{
   /** One dedicated, empty, host-owned HTML block. */
   host:HTMLElement;
@@ -73,10 +78,12 @@ export interface TemplateField<Raw=unknown,Selected=Raw>{
   messageId?:string;
   role?:string;
   contentMode?:'delta'|'snapshot';
+  /** Test the selected raw value before select/render. Runs only on the host. */
+  when?:(input:Raw,meta:FieldMeta)=>boolean;
   /** Trusted app callback on main. Only the selected value crosses from Worker. */
   select?:(input:Raw)=>Selected;
   /** Host owns its custom content, one article per matching message and role. */
-  render?:(article:HTMLElement,value:Selected,meta:{id:string;role:string})=>void;
+  render?:(article:HTMLElement,value:Selected,meta:FieldMeta)=>void;
 }
 export interface TemplateController {
   start(request:StreamRequest,onComplete?:(messages:CompletedMessage[])=>void):Promise<void>;
