@@ -1,4 +1,7 @@
 import {isSafeKey} from "./frames.js";
+const defaults=['content','text','delta.content','delta.text','choices[0].delta.content','choices[0].delta.text',
+  'choices[0].message.content','choices[0].message.text','response.output_text.delta','message.content','delta'];
+export const DEFAULT_MESSAGE_PATH=defaults.join(' || ');
 const memo=new Map<string,readonly (readonly string[])[]>();
 /** A selector, not a template language. Braces only delimit a data path. */
 export function compilePath(path?:string|null):readonly (readonly string[])[]{
@@ -36,6 +39,9 @@ export function lookupData(obj:unknown,path?:string|null):{value:unknown;keys:re
   const paths=compilePath(path);
   for(const keys of paths){
     const value=ownWalk(obj,keys);
+    // A provider's delta object can contain tool arguments or private metadata.
+    // Implicit body rendering only projects text, never serializes a record.
+    if(path===DEFAULT_MESSAGE_PATH&&typeof value!=='string'&&!Array.isArray(value))continue;
     if(value!==undefined&&(paths.length===1||(value!==null&&value!=="")))return {value,keys};
   }
 }
@@ -51,13 +57,12 @@ export function getRole(obj:unknown,path?:string|null){
   }
 }
 export function hasContent(obj:unknown,path?:string|null){
-  const paths=path?[path]:["content","text","delta.content","delta.text","choices[0].delta.content","choices[0].delta.text","choices[0].message.content","choices[0].message.text","response.output_text.delta"];
+  const paths=path?[path]:defaults;
   return paths.some(p=>{
     const v=pickData(obj,p);
     return Array.isArray(v)?v.some(x=>x!==null&&x!==undefined&&x!==""):v!==null&&v!==undefined&&v!=="";
   });
 }
-const defaults=["content","text","delta.content","delta.text","choices[0].delta.content","choices[0].delta.text","choices[0].message.content","choices[0].message.text","response.output_text.delta"];
 /** Identical repeated deltas are normal text, not duplicate identifiers. */
 export function preserveRepeatedText(out:any,previous:unknown,incoming:unknown,contentPath?:string|null){
   const paths=contentPath?contentPath.split("||").map(s=>s.trim()):defaults;

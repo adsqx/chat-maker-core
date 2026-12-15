@@ -26,7 +26,9 @@ export class FieldRenderer {
   project(message:unknown,path:string,complete=false):void {
     if(this.path!==undefined&&this.path!==path)this.reset();
     this.path=path;
-    this.update(pickPath(message,path),complete);
+    // project() receives a whole row. A missing value on a replacement
+    // must clear the prior selection even when the row key is unchanged.
+    this.update(pickPath(message,path)??'',complete);
   }
   update(content:unknown,complete=false):void {
     if(content==null){if(complete)this.dom.applyPatch(this.codec.finish());return;}

@@ -20,5 +20,7 @@ for (const [module, filename] of [['client', 'index'], ['engine', 'stream.main']
     assert.equal(inputs.includes('src/' + name + '.ts'), !ui);
   }
   assert.equal(inputs.includes('src/safe-markup.ts'), ui);
-  assert(!inputs.some(path => path.includes('node_modules/')));
+  for (const input of inputs.filter(name => name.includes('node_modules/'))) {
+    assert(!ui && /^node_modules\/(commonmark|entities|mdurl)\//.test(input), input);
+  }
 }

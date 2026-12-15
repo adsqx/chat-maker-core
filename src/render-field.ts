@@ -1,4 +1,4 @@
-import {MarkdownStreamParser} from './parser.js';
+import {MarkdownStreamParser,type MarkdownBlock} from './parser.js';
 import {HtmlStreamParser} from './html-stream-parser.js';
 import type {HtmlOp} from './html-ops.types.js';
 import {plainData} from './data-boundary.js';
@@ -19,42 +19,54 @@ export function fieldText(input:unknown, explicit=false):string {
 /** One mutable decoder per visible field. Runs identically in a Worker and in-process.
  * Pure delta streams need no second copy of the accumulated answer. */
 export class FieldCodec {
-  private md=MarkdownStreamParser.forStreaming();
-  private html=new HtmlStreamParser();
+  private md=MarkdownStreamParser.forStreaming({interactive:true,tables:true,strikethrough:true});
   private previous='';
   private complete=false;
+  private count=0;
   constructor(private readonly snapshots=true) {}
 
   reset():FieldPatch {
-    this.md=MarkdownStreamParser.forStreaming();
-    this.html=new HtmlStreamParser();
+    this.md=MarkdownStreamParser.forStreaming({interactive:true,tables:true,strikethrough:true});
     this.previous='';
     this.complete=false;
+    this.count=0;
     return {reset:true,ops:[]};
   }
+  private revisions(blocks:MarkdownBlock[],oldCount=0):HtmlOp[]{
+    const ops:HtmlOp[]=[];
+    for(const {index,html,append,tail,beforeLF} of blocks){
+      if(html===null){
+        this.count=Math.min(this.count,index);
+        ops.push({type:'block',index,ops:null});continue;
+      }
+      this.count=Math.max(this.count,index+1);
+      if(tail){ops.push({type:'tail',index,content:tail});continue;}
+      if(append){ops.push({type:'append',index,content:append,beforeLF});continue;}
+      const htmlReader=new HtmlStreamParser();
+      // The serializer's terminal LF is not chat content. Internal line breaks are retained.
+      const atoms=htmlReader.parseChunk(html.replace(/\n$/,'')).concat(htmlReader.finish());
+      ops.push({type:'block',index,ops:atoms});
+    }
+    for(let i=oldCount-1;i>=this.count;i--)ops.push({type:'block',index:i,ops:null});
+    return ops;
+  }
   write(value:string,mode:ContentMode='snapshot',complete=false):FieldPatch {
-    const out:FieldPatch={ops:[]};
-    if(this.complete&&complete&&mode==='snapshot'&&this.previous===value)return out;
+    if(this.complete&&complete&&mode==='snapshot'&&this.previous===value)return {ops:[]};
+    let oldCount=0;
     if(this.complete||(mode==='snapshot'&&!value.startsWith(this.previous))){
-      this.reset();out.reset=true;
+      oldCount=this.count;
+      this.reset();
     }
     const delta=mode==='snapshot'?value.slice(this.previous.length):value;
     if(this.snapshots||mode==='snapshot')this.previous=mode==='snapshot'?value:this.previous+delta;
-    if(delta){
-      const markup=this.md.addChunk(delta).output;
-      if(markup)out.ops=this.html.parseChunk(markup);
-    }
-    if(complete){
-      const end=this.finish();
-      out.ops=out.ops.concat(end.ops);
-      out.complete=true;
-    }
-    return out;
+    const blocks=delta?this.md.addChunk(delta).patches:[];
+    const ops=this.revisions(blocks,oldCount);
+    if(!complete)return {ops};
+    return {ops:ops.concat(this.finish().ops),complete:true};
   }
   finish():FieldPatch {
     if(this.complete)return {ops:[]};
     this.complete=true;
-    const markup=this.md.flush().output;
-    return {ops:(markup?this.html.parseChunk(markup):[]).concat(this.html.finish()),complete:true};
+    return {ops:this.revisions(this.md.flush().patches),complete:true};
   }
 }

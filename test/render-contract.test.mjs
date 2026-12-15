@@ -45,14 +45,14 @@ test('A replacement snapshot advances only its own field, including same-length 
   const e=new ChatEngine({contentMode:'snapshot'});
   const codec=new FieldCodec(),sibling=new FieldCodec();
   const write=content=>codec.write(e.feed({id:'a',content})[0].content,'snapshot');
-  assert.equal(write('Hello').ops[0].content,'Hello');
+  assert.equal(write('Hello').ops[0].ops[1].content,'Hello');
   sibling.write('Keep');
   assert.equal(write('Hello+').ops[0].content,'+');
   const fixed=write('World+');
-  assert.equal(fixed.reset,true);
-  assert.equal(fixed.ops[0].content,'World+');
-  assert.equal(sibling.write('Keep✓').ops[0].content,'✓');
-  assert.equal(write('').reset,true);
+  assert.equal(fixed.reset,undefined);
+  assert.equal(fixed.ops[0].ops[1].content,'World+');
+  assert.equal(sibling.write('Keep!').ops[0].content,'!');
+  assert.deepEqual(write('').ops,[{type:'block',index:0,ops:null}]);
   assert.equal(fieldText(['A',{text:'B'}]),'AB');
 });
 

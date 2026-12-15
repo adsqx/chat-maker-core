@@ -22,7 +22,7 @@ export function allowedHref(value:string){
 export class SafeDomOps{
   private readonly stack:{tag:string;node:HTMLElement}[]=[];
   private textTail="";
-  constructor(private readonly root:HTMLElement,private readonly onText?:(root:HTMLElement,text:Text)=>void,private readonly joinText=true){}
+  constructor(private readonly root:HTMLElement,private readonly onText?:(root:HTMLElement,text:Text,startOffset?:number)=>void,private readonly joinText=true){}
   private appendText(value:string){
     const previous=this.node().lastChild;
     if(this.joinText&&!this.onText&&previous?.nodeType===3&&(previous as Text).length+value.length<=4096){
@@ -46,8 +46,91 @@ export class SafeDomOps{
     if(patch.ops?.length)this.applyOps(patch.ops);
     if(patch.complete)this.finish();
   }
+  private announce(node:Node){
+    if(!this.onText)return;
+    if(node.nodeType===3){this.onText(this.root,node as Text);return;}
+    const walk=this.root.ownerDocument.createTreeWalker(node,4);
+    for(let text=walk.nextNode();text;text=walk.nextNode())this.onText(this.root,text as Text);
+  }
+  /** The draft contains only sanitized DOM created by the same atom writer.
+   * Keep matching elements and text nodes alive, including the open paragraph. */
+  private sync(real:HTMLElement,draft:HTMLElement){
+    let before=real.firstChild;
+    for(let child=draft.firstChild;child;){
+      const next:ChildNode|null=child.nextSibling;
+      const after:ChildNode|null=before?.nextSibling??null;
+      if(!before||before.nodeName!==child.nodeName){
+        if(before)before.replaceWith(child);else real.append(child);
+        this.announce(child);
+      }else if(child.nodeType===3){
+        const text=before as Text;
+        const value=(child as Text).data;
+        const original=text.data;
+        if(original!==value){
+          let at=0;
+          while(at<original.length&&at<value.length&&original[at]===value[at])at++;
+          if(at===text.length)text.appendData(value.slice(at));
+          else text.replaceData(at,text.length-at,value.slice(at));
+          if(value.length>at)this.onText?.(this.root,text,at);
+        }
+      }else{
+        const live=before as HTMLElement,source=child as HTMLElement;
+        for(const name of live.getAttributeNames())if(!source.hasAttribute(name))live.removeAttribute(name);
+        for(const name of source.getAttributeNames()){
+          const value=source.getAttribute(name)!;
+          if(live.getAttribute(name)!==value)live.setAttribute(name,value);
+        }
+        this.sync(live,source);
+      }
+      before=after;
+      child=next;
+    }
+    while(before){const next=before.nextSibling;before.remove();before=next;}
+  }
+  private revise(op:Extract<HtmlOp,{type:'block'|'append'|'tail'}>){
+    const block=this.root.children.item(op.index) as HTMLElement|null;
+    if(op.type==='tail'){
+      if(!block)return;
+      const container=block.lastChild?.nodeName==='P'?block.lastChild:block;
+      const last=container.lastChild;
+      if(last?.nodeType===3){
+        const text=last as Text, at=text.length;
+        text.appendData(op.content);this.onText?.(this.root,text,at);
+      }else{
+        const text=this.root.ownerDocument.createTextNode(op.content);
+        container.appendChild(text);this.onText?.(this.root,text);
+      }
+      return;
+    }
+    if(op.type==='append'){
+      let node:Node|null=block;
+      while(node?.lastChild){
+        node=node.lastChild;
+        // List and quote containers have serializer LF nodes after their children.
+        if(node.nodeType===3&&node.nodeValue==='\n'&&node.previousSibling)node=node.previousSibling;
+      }
+      if(node?.nodeType===3){
+        const text=node as Text;
+        const at=op.beforeLF?Math.max(0,text.length-1):text.length;
+        if(op.beforeLF)text.insertData(at,op.content);else text.appendData(op.content);
+        this.onText?.(this.root,text,at);
+      }else if(node) {
+        const text=this.root.ownerDocument.createTextNode(op.content);
+        node.appendChild(text);this.onText?.(this.root,text);
+      }
+      return;
+    }
+    if(!op.ops){block?.remove();return;}
+    const draft=this.root.ownerDocument.createElement('div');
+    draft.setAttribute('data-chat-block','');
+    const writer=new SafeDomOps(draft);
+    writer.applyOps(op.ops);writer.finish();
+    if(block)this.sync(block,draft);
+    else{this.root.append(draft);this.announce(draft);}
+  }
   applyOps(ops:readonly HtmlOp[]){
     for(const op of ops){
+      if(op.type==="block"||op.type==="append"||op.type==="tail"){this.revise(op);continue;}
       if(op.type==="text"){this.text(op.content);continue;}
       const tag=op.tagName.toLowerCase();
       if(!tags.has(tag))continue;
