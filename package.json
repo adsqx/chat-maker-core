@@ -1,0 +1,22 @@
+{
+  "name":"@adsq/chat-maker-core",
+  "description":"Framework-independent incremental chat streams, host field projection and optional Web Worker",
+  "version":"0.0.0-stream.10",
+  "type":"module",
+  "sideEffects":["./stream/stream.worker.mjs"],
+  "files":["dist", "stream", "NOTICE.md"],
+  "exports":{
+    ".":{"types":"./dist/index.d.ts","import":"./dist/index.js"},
+    "./runtime":{"types":"./dist/runtime.d.ts","import":"./dist/runtime.js"},
+    "./stream":{"types":"./dist/client.d.ts","import":"./stream/index.mjs"},
+    "./stream.main.mjs":"./stream/stream.main.mjs",
+    "./stream.worker.mjs":"./stream/stream.worker.mjs",
+    "./package.json":"./package.json"
+  },
+  "scripts":{
+    "prepare":"npm run build",
+    "build":"tsc -p tsconfig.json && node scripts/bundle.mjs",
+    "test":"npm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies":{"esbuild":"0.25.12","typescript":"5.8.3"}
+}
