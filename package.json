@@ -1,7 +1,7 @@
 {
   "name": "@adsq/chat-maker-core",
   "description": "Framework-independent incremental chat streams, host field projection and optional Web Worker",
-  "version": "0.0.0-stream.13",
+  "version": "0.0.0-stream.14",
   "type": "module",
   "sideEffects": [
     "./stream/stream.worker.mjs"
