@@ -7,7 +7,7 @@ The shared TypeScript library behind the Angular, React and Solid adapters. Ther
 Install [@adsq/chat-maker-core](https://www.npmjs.com/package/@adsq/chat-maker-core) by itself for framework-independent use:
 
 ```sh
-npm install @adsq/chat-maker-core@0.0.0-stream.13
+npm install @adsq/chat-maker-core@0.0.0-stream.14
 ```
 
 The `next` dist-tag tracks the preview release line; pin the exact version for reproducible installs. For a framework app, follow the [Angular](https://github.com/adsqx/angular-chat-maker#install-from-npm), [SolidJS](https://github.com/adsqx/solid-chat-maker#install-from-npm), [React](https://github.com/adsqx/react-chat-maker#install-from-npm) adapter instructions and install one matching copy of Core at the application root.
@@ -22,7 +22,7 @@ npm test
 npm pack
 ```
 
-Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.13.tgz`. To install directly from Git, replace `CORE_SHA` with a reviewed commit:
+Install the generated tarball with `npm install ./adsq-chat-maker-core-0.0.0-stream.14.tgz`. To install directly from Git, replace `CORE_SHA` with a reviewed commit:
 
 ```sh
 npm install 'git+https://github.com/adsqx/chat-maker-core.git#CORE_SHA'
@@ -69,6 +69,8 @@ chat.dispose();
 Each binding owns one empty, non-overlapping HTML block. With no bindings, no provider field is displayed. Bind or unbind at runtime. Late bindings replay the current value only while the turn is active. Paths support own properties, numeric indices and `||` fallback without evaluating code. Filter by `role` or `messageId`. Custom callbacks stay in the application; selecting an object explicitly selects its subtree. The host must validate its shape and render it safely. The built-in renderer updates existing content incrementally, but custom renderers decide their own DOM behavior.
 
 Pass a completion callback to `start` to receive normalized selected text records once; use `id`, `role` and `field` as a composite key. Move retained live articles to history before unbinding. The separate `connectChatHistory` API bridges the single-host mode into lifecycle-managed history slots. For turn-based NDJSON only, `templateProtocol` may verify `turnId`, require a final `type: "done"`, and require a matching event type with nonempty `delta`.
+
+In `stream.14`, SSE and NDJSON scan only newly decoded text, including when a network response splits one long line across many chunks. A final unterminated line is still dispatched at EOF. To compare framer builds, run `npm run build` and `node scripts/bench-frames.mjs /path/to/baseline/dist/frames.js`.
 
 ## Field updates in stream.13
 
