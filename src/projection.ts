@@ -2,6 +2,7 @@ import type {WireField,Change} from './templates.js';
 import {isSafeKey} from './frames.js';
 import {compilePath,DEFAULT_MESSAGE_PATH} from './data-path.js';
 import {fieldPolicy} from './field-policy.js';
+import {defaultMaxMessages} from './options.js';
 import type {StreamRequest} from './types.js';
 
 type Data = Record<string,unknown>;
@@ -31,7 +32,7 @@ function read(entry:Entry,{slot,paths}:Route){
  * delta/snapshot views for late slots, not a replay log of provider frames.
  * A fixed stream needs only the configured views. No full row crosses realms. */
 export function projections(initial:WireField[],emit:Emit,drop:(key:number)=>void,
-  options:Pick<StreamRequest,'contentMode'|'fieldModes'|'splitOnRoleChange'>={},dynamic=true){
+  options:Pick<StreamRequest,'contentMode'|'fieldModes'|'splitOnRoleChange'|'maxMessages'>={},dynamic=true){
   const policy=fieldPolicy(options.contentMode,options.fieldModes);
   const delta=dynamic||initial.some(s=>s.contentMode==='delta')?fieldPolicy('delta',undefined,true):undefined;
   const snapshot=dynamic||initial.some(s=>s.contentMode==='snapshot')?fieldPolicy('snapshot',undefined,true):undefined;
@@ -78,7 +79,7 @@ export function projections(initial:WireField[],emit:Emit,drop:(key:number)=>voi
     const key=dynamic||options.splitOnRoleChange?JSON.stringify([id,role]):id;
     let row=rows.get(key);
     if(!row){
-      if(rows.size>=1024)throw Error('Too many template messages');
+      if(rows.size>=(options.maxMessages??defaultMaxMessages))throw Error('Too many template messages');
       row={id,role,current:Object.create(null),delta:delta&&Object.create(null),snapshot:snapshot&&Object.create(null)};
       rows.set(key,row);
     }

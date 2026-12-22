@@ -4,7 +4,7 @@ import {FieldCodec, fieldText} from './render-field.js';
 import {readFrames} from './transport.js';
 import {DEFAULT_MESSAGE_PATH,hasContent} from './data-path.js';
 import {createIdentityResolver} from './identity.js';
-import {defaultBatchCost,defaultBatchMs} from './options.js';
+import {defaultBatchCost,defaultBatchMs,defaultMaxMessages} from './options.js';
 import type {StreamRequest,CompletedMessage} from './types.js';
 import type {HtmlOp} from './html-ops.types.js';
 
@@ -20,6 +20,7 @@ export async function consume(run:number,req:StreamRequest,signal:AbortSignal,se
   let timer:ReturnType<typeof setTimeout>|undefined, first=true, cost=0;
   const identity=createIdentityResolver(req);
   const batchMs=req.batchMs??defaultBatchMs, maxBatchCost=req.maxBatchCost??defaultBatchCost;
+  const maxFields=(req.maxMessages??defaultMaxMessages)*(1+(req.additionalFields?.length??0));
   function flush(done=false){
     clearTimeout(timer);timer=undefined;cost=0;
     if(signal.aborted||(!pending.size&&!done))return;
@@ -97,7 +98,8 @@ export async function consume(run:number,req:StreamRequest,signal:AbortSignal,se
       :req.splitOnRoleChange?JSON.stringify([id,role]):id;
     let f=fields.get(lookup);
     if(!f){
-      if(fields.size>=1024)throw Error('Too many messages');
+      // Bound fields are limited by their messages (projection rows): three slots must not cut a chat to a third.
+      if(!slots&&fields.size>=maxFields)throw Error('Too many messages');
       f={key:nextKey++,id,role,field,slot:slot?.key,codec:new FieldCodec(),content:''};
       fields.set(lookup,f);
       const p=patch(f);p.id=id;p.role=role;if(field!==undefined)p.field=field;

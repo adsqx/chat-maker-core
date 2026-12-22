@@ -63,3 +63,22 @@ test('Worker-compatible engine: late projection, no hidden fields, repeated delt
   count=3;
   assert.match((await run()).at(-1).error,/Missing turn completion/);
 });
+
+test('The message limit counts messages, not their bound fields, and can be raised', async t => {
+  let count=1024;
+  t.mock.method(globalThis,'fetch',async()=>new Response(Array.from({length:count},(_,i)=>JSON.stringify({id:'m'+i,role:'assistant',content:'text '+i,row:{n:i},complete:true})).join('\n')));
+  const slots=['row','complete','content'].map((path,i)=>({key:i+1,path,name:path,custom:path!=='content',contentMode:'snapshot'}));
+  const run=async(extra={})=>{
+    const seen=new Map();let error;
+    await consume(1,{url:'https://example.test/',idField:'id',...extra},new AbortController().signal,p=>{
+      error??=p.error;
+      for(const patch of p.patches)if(patch.id!==undefined)seen.set(patch.slot,(seen.get(patch.slot)??0)+1);
+    },false,slots);
+    return {error,seen:[...seen.values()]};
+  };
+  assert.deepEqual(await run(),{error:undefined,seen:[1024,1024,1024]});
+  count=1025;
+  assert.match((await run()).error,/Too many message/);
+  assert.deepEqual(await run({maxMessages:4096}),{error:undefined,seen:[1025,1025,1025]});
+  assert.throws(()=>createTemplateStream({mode:'main',maxMessages:0}),RangeError);
+});

@@ -7,6 +7,9 @@ export interface StreamBatchOptions {
   /** Soft cap checked after each frame. UTF-16 text units + 32 per markup op, not bytes.
    * Positive integer, maximum 1,048,576, default 65,536. */
   maxBatchCost?: number;
+  /** Messages (distinct IDs) one stream may hold, however many fields of each are bound.
+   * 1..65,536, default 1,024; the stream fails beyond it. */
+  maxMessages?: number;
 }
 export interface StreamField {
   /** Stable developer-defined key, e.g. 'thinking' or 'source'. */
