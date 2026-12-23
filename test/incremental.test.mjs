@@ -55,3 +55,17 @@ test('repeated custom headers survive a JSON history round trip',()=>{
   assert.equal(restored.feed(event).length,1);
   assert.equal(restored.find('turn','tool').content,'xxx');
 });
+
+test('restore the most recent custom role for the same provider ID',()=>{
+  const engine=new ChatEngine({roleField:'meta.role',splitOnRoleChange:true});
+  engine.setMessages([
+    {id:'m',meta:{role:'assistant'},content:'one'},
+    {id:'m',meta:{role:'tool'},content:'two'}
+  ]);
+  assert.deepEqual(engine.feed({id:'m',content:'!'}).map(x=>x.content),['one','two!']);
+  engine.setMessages([{id:'m',content:'default'}]);
+  const rows=engine.feed({content:'!'});
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].role,'assistant');
+  assert.equal(rows[0].content,'default!');
+});
