@@ -73,11 +73,12 @@ export class ChatEngine {
     for(const [position,row] of rows.entries()){
       const id=metadataKey(getId(row,this.options.idField??'message.message_id'))??metadataKey(row.id);
       if(id===undefined)delete row.id;else row.id=id;
-      const role=metadataKey(getRole(row,this.options.roleField))??metadataKey(row.role);
+      const role=metadataKey(getRole(row,this.options.roleField))??metadataKey(row.role)??
+        (id&&this.options.splitOnRoleChange?'assistant':undefined);
       if(role===undefined)delete row.role;else row.role=role;
       if(id){
         index.set(rowKey(id,role,!!this.options.splitOnRoleChange),position);
-        identify({id,role},true);
+        identify.remember(id,role??'assistant');
       }
     }
     this.index=index;
