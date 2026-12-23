@@ -10,9 +10,19 @@ const metadata = new Set(['id','role','type','index','message_id','agent','respo
 const record = (v:unknown):v is Dict => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** A compiled, immutable-by-ownership host policy. No provider-supplied expressions. */
-export function fieldPolicy(fallback:ContentMode='delta', fields?:FieldModes, force=false) {
+export function fieldPolicy(fallback:ContentMode='delta', fields?:FieldModes, force=false,
+  identity?:{idField?:string|null;roleField?:string}) {
   if(fallback!=='delta' && fallback!=='snapshot')throw TypeError('Invalid content mode');
   const root:Rule={};
+  function ruleFor(keys:readonly string[]){
+    let node=root;
+    for(const key of keys){
+      const children:Map<string,Rule>=node.children??=new Map();
+      if(!children.has(key))children.set(key,{});
+      node=children.get(key)!;
+    }
+    return node;
+  }
   if(fields!==undefined){
     if(!record(fields)||Object.keys(fields).length>256)throw TypeError('Expected up to 256 field modes');
     for(const path of Object.keys(fields)){
@@ -20,14 +30,18 @@ export function fieldPolicy(fallback:ContentMode='delta', fields?:FieldModes, fo
       const keys=compilePath(path)[0];
       if(!keys||path.includes('||')||(mode!=='delta'&&mode!=='snapshot'))
         throw TypeError('Expected a field path and delta or snapshot');
-      let node=root;
-      for(const key of keys){
-        const children:Map<string,Rule>=node.children??=new Map();
-        if(!children.has(key))children.set(key,{});
-        node=children.get(key)!;
-      }
+      const node=ruleFor(keys);
       if(node.mode&&node.mode!==mode)throw TypeError('Conflicting field modes');
       node.mode=mode;
+    }
+  }
+
+  // A repeated provider header identifies the same row. Concatenating a custom
+  // scalar ID would move that row after a JSON history round trip.
+  if(identity)for(const path of [identity.idField,identity.roleField]){
+    for(const keys of compilePath(path)){
+      const node=ruleFor(keys);
+      node.mode??='snapshot';
     }
   }
 

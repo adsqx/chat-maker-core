@@ -19,14 +19,14 @@ export function fieldText(input:unknown, explicit=false):string {
 /** One mutable decoder per visible field. Runs identically in a Worker and in-process.
  * Pure delta streams need no second copy of the accumulated answer. */
 export class FieldCodec {
-  private md=MarkdownStreamParser.forStreaming({interactive:true,tables:true,strikethrough:true});
+  private md?:ReturnType<typeof MarkdownStreamParser.forStreaming>;
   private previous='';
   private complete=false;
   private count=0;
   constructor(private readonly snapshots=true) {}
 
   reset():FieldPatch {
-    this.md=MarkdownStreamParser.forStreaming({interactive:true,tables:true,strikethrough:true});
+    this.md=undefined;
     this.previous='';
     this.complete=false;
     this.count=0;
@@ -59,7 +59,8 @@ export class FieldCodec {
     }
     const delta=mode==='snapshot'?value.slice(this.previous.length):value;
     if(this.snapshots||mode==='snapshot')this.previous=mode==='snapshot'?value:this.previous+delta;
-    const blocks=delta?this.md.addChunk(delta).patches:[];
+    if(delta)this.md??=MarkdownStreamParser.forStreaming({interactive:true,tables:true,strikethrough:true});
+    const blocks=delta?this.md!.addChunk(delta).patches:[];
     const ops=this.revisions(blocks,oldCount);
     if(!complete)return {ops};
     return {ops:ops.concat(this.finish().ops),complete:true};
@@ -67,6 +68,8 @@ export class FieldCodec {
   finish():FieldPatch {
     if(this.complete)return {ops:[]};
     this.complete=true;
-    return {ops:this.revisions(this.md.flush().patches),complete:true};
+    const md=this.md;
+    this.md=undefined;
+    return {ops:md?this.revisions(md.flush().patches):[],complete:true};
   }
 }

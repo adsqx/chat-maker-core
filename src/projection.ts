@@ -7,7 +7,7 @@ import type {StreamRequest} from './types.js';
 
 type Data = Record<string,unknown>;
 type Entry = {id:string;role:string;current:Data;delta?:Data;snapshot?:Data};
-type Route = {slot:WireField;paths:ReturnType<typeof compilePath>};
+type Route = {order:number;slot:WireField;paths:ReturnType<typeof compilePath>};
 type Emit = (slot:WireField,id:string,role:string,value:unknown,isDelta:boolean)=>void;
 const object=(x:unknown):x is Data=>x!==null&&typeof x==='object';
 function at(input:unknown,keys:readonly string[]){
@@ -32,8 +32,8 @@ function read(entry:Entry,{slot,paths}:Route){
  * delta/snapshot views for late slots, not a replay log of provider frames.
  * A fixed stream needs only the configured views. No full row crosses realms. */
 export function projections(initial:WireField[],emit:Emit,drop:(key:number)=>void,
-  options:Pick<StreamRequest,'contentMode'|'fieldModes'|'splitOnRoleChange'|'maxMessages'>={},dynamic=true){
-  const policy=fieldPolicy(options.contentMode,options.fieldModes);
+  options:Pick<StreamRequest,'roleField'|'idField'|'contentMode'|'fieldModes'|'splitOnRoleChange'|'maxMessages'>={},dynamic=true){
+  const policy=fieldPolicy(options.contentMode,options.fieldModes,false,options);
   const delta=dynamic||initial.some(s=>s.contentMode==='delta')?fieldPolicy('delta',undefined,true):undefined;
   const snapshot=dynamic||initial.some(s=>s.contentMode==='snapshot')?fieldPolicy('snapshot',undefined,true):undefined;
   // Unbound data is needed only for a later template registration. Fixed
@@ -41,11 +41,46 @@ export function projections(initial:WireField[],emit:Emit,drop:(key:number)=>voi
   const selected=new Set(initial.flatMap(slot=>compilePath(slot.path).map(keys=>keys[0])));
   const rows=new Map<string,Entry>();
   const fields=new Map<number,Route>();
+  // Compile candidates once at registration. A token visits only routes for its
+  // top-level keys, including fallbacks and message-specific subscriptions.
+  const routes=new Map<string,Map<string|undefined,Set<Route>>>();
+  let order=0;
+  function unregister(key:number){
+    const route=fields.get(key);
+    if(!route)return;
+    for(const [field] of route.paths){
+      const ids=routes.get(field);
+      const bucket=ids?.get(route.slot.messageId);
+      bucket?.delete(route);
+      if(!bucket?.size)ids?.delete(route.slot.messageId);
+      if(!ids?.size)routes.delete(field);
+    }
+    fields.delete(key);
+    outputs.delete(key);
+    drop(key);
+  }
+  function dispatch(row:Entry,touched:string[],data:Data){
+    let single:Set<Route>|undefined;
+    let combined:Set<Route>|undefined;
+    function include(bucket?:Set<Route>){
+      if(!bucket)return;
+      if(!single){single=bucket;return;}
+      combined??=new Set(single);
+      for(const route of bucket)combined.add(route);
+    }
+    for(const field of touched){
+      const ids=routes.get(field);
+      if(!ids)continue;
+      include(ids.get(undefined));
+      include(ids.get(row.id));
+    }
+    const selected=combined?Array.from(combined).sort((a,b)=>a.order-b.order):single;
+    if(selected)for(const route of selected)project(row,route,data);
+  }
   const outputs=new Map<number,Map<Entry,{keys:readonly string[];value:unknown}>>();
   function project(row:Entry,route:Route,touched?:Data){
     const {slot}=route;
     if((slot.messageId!==undefined&&slot.messageId!==row.id)||(slot.role!==undefined&&slot.role!==row.role))return;
-    if(touched&&!route.paths.some(keys=>Object.hasOwn(touched,keys[0])))return;
     const result=read(row,route);
     const previous=outputs.get(slot.key)!;
     const last=previous.get(row);
@@ -67,8 +102,16 @@ export function projections(initial:WireField[],emit:Emit,drop:(key:number)=>voi
     emit(slot,row.id,row.role,result.value,false);
   }
   function change(action:Change){
-    if('remove' in action){fields.delete(action.remove);outputs.delete(action.remove);drop(action.remove);return;}
-    const slot=action.add,route={slot,paths:compilePath(slot.path)};
+    if('remove' in action){unregister(action.remove);return;}
+    const slot=action.add,route={slot,order:order++,paths:compilePath(slot.path)};
+    unregister(slot.key);
+    for(const [field] of route.paths){
+      let ids=routes.get(field);
+      if(!ids)routes.set(field,ids=new Map());
+      let bucket=ids.get(slot.messageId);
+      if(!bucket)ids.set(slot.messageId,bucket=new Set());
+      bucket.add(route);
+    }
     fields.set(slot.key,route);outputs.set(slot.key,new Map());
     for(const row of rows.values())project(row,route);
   }
@@ -90,7 +133,7 @@ export function projections(initial:WireField[],emit:Emit,drop:(key:number)=>voi
       if(delta)delta.applyField(row.delta!,field,data[field]);
       if(snapshot)snapshot.applyField(row.snapshot!,field,data[field]);
     }
-    for(const route of fields.values())project(row,route,data);
+    dispatch(row,touched,data);
   }};
 }
 
