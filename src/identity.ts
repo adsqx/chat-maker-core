@@ -1,8 +1,9 @@
 import {getId,getRole,pickData} from './data-path.js';
+import {defaultMaxMessages} from './options.js';
 import type {StreamRequest} from './types.js';
 
 /** A role header can be a separate frame. Never apply a different ID's role. */
-export function createIdentityResolver(req:Pick<StreamRequest,"idField"|"roleField">){
+export function createIdentityResolver(req:Pick<StreamRequest,"idField"|"roleField"|"maxMessages">){
   let lastId='message';
   const roles=new Map<string,string>();
   const explicitRole=req.roleField??'role||choices[0].delta.role||choices[0].message.role||delta.role';
@@ -14,7 +15,7 @@ export function createIdentityResolver(req:Pick<StreamRequest,"idField"|"roleFie
     const role=declared??roles.get(id)??(hasText?getRole(data,req.roleField):undefined)??'assistant';
     if(hasText||declared){
       lastId=id;
-      if(!roles.has(id)&&roles.size>=1024)throw Error('Too many message IDs');
+      if(!roles.has(id)&&roles.size>=(req.maxMessages??defaultMaxMessages))throw Error('Too many message IDs');
       roles.set(id,role);
     }
     return {id,role};

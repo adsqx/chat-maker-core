@@ -105,6 +105,7 @@ function binding(getHost:()=>HTMLElement|null,options:ReturnType<typeof init>,sl
     const batching=settings({
       batchMs:request.batchMs===undefined?options.batchMs:request.batchMs,
       maxBatchCost:request.maxBatchCost===undefined?options.maxBatchCost:request.maxBatchCost,
+      maxMessages:request.maxMessages===undefined?options.maxMessages:request.maxMessages,
     });
     if(request.templateProtocol&&(!slots||!request.templateProtocol.turnId))throw Error('Missing turn contract');
     cancel();writers.clear();refreshHost();
