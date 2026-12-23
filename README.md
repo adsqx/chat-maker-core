@@ -2,15 +2,9 @@
 
 The shared TypeScript library behind the Angular, React and Solid adapters. There is no framework dependency, network endpoint, or bundled API key. The streaming engine consumes UTF-8 SSE or NDJSON and writes incremental, allowlisted DOM operations. The same source runs on the main thread or in a module Worker.
 
-## Install from npm
+## Choose a matching release
 
-Install [@adsq/chat-maker-core](https://www.npmjs.com/package/@adsq/chat-maker-core) by itself for framework-independent use:
-
-```sh
-npm install @adsq/chat-maker-core@0.0.0-stream.14
-```
-
-The `next` dist-tag tracks the preview release line; pin the exact version for reproducible installs. For a framework app, follow the [Angular](https://github.com/adsqx/angular-chat-maker#install-from-npm), [SolidJS](https://github.com/adsqx/solid-chat-maker#install-from-npm), [React](https://github.com/adsqx/react-chat-maker#install-from-npm) adapter instructions and install one matching copy of Core at the application root.
+The source examples target the Git preview `0.0.0-stream.14`. Use the same Core revision as the development pin in the [Angular](https://github.com/adsqx/angular-chat-maker), [SolidJS](https://github.com/adsqx/solid-chat-maker) or [React](https://github.com/adsqx/react-chat-maker) adapter. The earlier published `stream.13` pair lacks the indexed callbacks described here.
 
 ## Build or install from Git
 
@@ -132,3 +126,17 @@ HTTP inputs share the same reader and frame decoder. Host calls to feed supply a
 ## Verification
 
 Run `npm ci` and `npm run test:ci` with Node 22+. CI downloads only the versioned specification JSON and verifies its SHA-256 before parsing. For offline verification use `npm test` followed by `npm run verify:commonmark -- /path/to/spec.json`. The runtime adapter checks the incremental cursor contract at construction; a mismatched CommonMark build fails with a diagnostic. Update parser pins and verified fixtures together.
+
+## Indexed history
+
+`ChatEngine.feedChanges(frameOrBatch, onChange)` supplies the stable row index and immutable-by-convention value for each accepted change. Use `feed()` when a complete array is required. The engine copies that array only on the next write after exposing it. Treat returned arrays and nested values as read-only. Array input is staged atomically before callbacks, including ID and role changes. Exceptions from application callbacks occur after commit.
+
+`JSON.stringify(engine.getMessages())` and `engine.setMessages(JSON.parse(saved))` round-trip plain message records. Keep stable IDs and use the same `idField`, `roleField`, `splitOnRoleChange` and field modes when restoring. Register trusted templates, conditions and tool handlers in application code. The library stores no credentials or callbacks in message data and executes no tool requests automatically.
+
+## Browser diagnostics
+
+Build with `npm ci`, then run `CHROMIUM_PATH=/path/to/chromium npm run bench:browser`. The harness serves the local distribution over loopback and checks stable identity across 81 links, three interleaved message IDs, exact token counts and real module Worker delivery. The optional Marked comparison and Playwright are development dependencies. The runtime uses CommonMark 0.31.2 with a checked cursor adapter. Its incremental block revisions pass through a separate HTML operation decoder and a restricted DOM writer.
+
+In a Chromium 158 headless sample on Linux x64, 96 foreground incremental Markdown updates took a median 0.5 ms. Rebuilding the document after each token took 3.2 ms with CommonMark and 4.4 ms with Marked. This compares different update strategies on a shared subset, not parser conformance. The browser test is separate from the specification suite. Creating 300 trusted links with appendChild, insertBefore at the end, a fragment and insertAdjacentHTML took 0.4, 0.5, 0.3 and 1.9 ms respectively. The production writer never inserts provider HTML directly.
+
+For 600 locally served frames the median warm completion was 9.9 ms main and 12.9 ms Worker on desktop, with 13.1 and 4.1 ms of foreground CDP task time. At 390 × 844 with a fourfold CPU slowdown it was 61.3 and 33.0 ms respectively. These are five warm requests per mode. CPU throttling does not reproduce physical mobile hardware and may affect workers differently. CDP task time includes browser work around each request and is measured separately from completion. Keep the Worker opt-in and measure first response and interaction latency on the target device.

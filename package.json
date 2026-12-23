@@ -33,11 +33,14 @@
     "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "verify:commonmark": "node scripts/verify-commonmark.mjs",
-    "test:ci": "npm test && npm run verify:commonmark"
+    "test:ci": "npm test && npm run verify:commonmark",
+    "bench:browser": "npm run build && node bench/browser.mjs"
   },
   "devDependencies": {
     "@types/commonmark": "0.27.10",
     "esbuild": "0.25.12",
+    "marked": "16.4.2",
+    "playwright-core": "1.58.2",
     "typescript": "5.8.3"
   },
   "dependencies": {
