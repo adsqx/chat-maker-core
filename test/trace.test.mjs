@@ -99,3 +99,12 @@ test('readTrace settles reasoning at EOF and marks open steps when the request i
   await readTrace(ended, {url: 'https://example.com/a'});
   assert.equal(ended.steps[0].status, 'done');
 });
+
+test('a tool waiting for the application stays running when the response ends', () => {
+  const openai = createTrace(openaiResponsesTrace());
+  openai.push({type: 'response.output_item.added', item: {type: 'function_call', id: 'f', call_id: 'c', name: 'read'}},
+    {type: 'response.completed'});
+  const ai = createTrace(aiSdkTrace());
+  ai.push({type: 'tool-input-available', toolCallId: 't', toolName: 'ask', input: {}}, {type: 'finish'});
+  assert.deepEqual([openai.steps[0].status, ai.steps[0].status], ['running', 'running']);
+});

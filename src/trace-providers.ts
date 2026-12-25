@@ -154,7 +154,6 @@ export function openaiResponsesTrace(): TraceMapper {
         return {id: entry.id, input: entry.input};
       case 'response.output_text.annotation.added':
         return frame.annotation?.type === 'url_citation' ? sources(undefined, [frame.annotation]) : undefined;
-      case 'response.completed': return {end: 'done'};
       case 'response.failed': return {end: 'error', detail: message(frame.response?.error)};
       case 'error': return {end: 'error', detail: message(frame.error ?? frame)};
     }
@@ -195,7 +194,6 @@ export function aiSdkTrace(): TraceMapper {
       case 'source-document':
         return {id: run + String(frame.sourceId), kind: 'source', status: 'done',
           title: String(frame.title ?? frame.url ?? frame.filename ?? frame.sourceId), url: frame.url};
-      case 'finish': return {end: 'done'};
       case 'abort': return {end: 'error', detail: 'Aborted'};
       case 'error': return {end: 'error', detail: message(frame.errorText)};
     }
