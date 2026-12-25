@@ -66,7 +66,8 @@ export interface ChatSession {
   stop(): void;
   /** Replace an answer (default: the last one). The old one stays as a branch. */
   regenerate(id?: string): Promise<void>;
-  /** Continue the last answer after an error or a stop. */
+  /** Continue the last answer: after an error or a stop, or after its approval or tool
+   * step has been answered. */
   resume(): Promise<void>;
   /** Replace a user message and answer it again. The old turn stays as a branch. */
   edit(id: string, input: string | Partial<SessionMessage>): Promise<void>;
@@ -239,7 +240,7 @@ export function createChatSession(options: SessionOptions): ChatSession {
     async resume() {
       begin();
       const last = rows().at(-1);
-      if (!last || last.role !== 'assistant' || last.status === 'done') throw Error('Nothing to resume');
+      if (!last || last.role !== 'assistant' || last.status === 'done' && !last.steps?.length) throw Error('Nothing to resume');
       return answer(last, true);
     },
     async edit(id, input) {

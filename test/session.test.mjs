@@ -3,7 +3,7 @@ import test from 'node:test';
 import {ChatEngine} from '@adsq/chat-maker-core';
 import {createChatSession} from '@adsq/chat-maker-core/session';
 import {aiSdk, anthropic, openaiChat, openaiResponses, openaiPaths, anthropicPaths} from '@adsq/chat-maker-core/presets';
-import {createTrace, anthropicTrace} from '@adsq/chat-maker-core/trace';
+import {createTrace, anthropicTrace, aiSdkTrace} from '@adsq/chat-maker-core/trace';
 import {pickData} from '../dist/data-path.js';
 
 /** The handle every adapter exposes, over the real engine. */
@@ -166,4 +166,27 @@ test('stopping after the view has released its handle still marks the answer', a
   value.stop();
   await run;
   assert.equal(handle.getMessages().at(-1).status, 'aborted');
+});
+
+test('an approved step is continued into the same answer', async () => {
+  const {handle, link, value} = session({map: aiSdk, trace: () => createTrace(aiSdkTrace())});
+  const first = value.send('delete it');
+  await tick();
+  link.calls[0].receive({type: 'tool-input-available', toolCallId: 't', toolName: 'delete_file', input: {}});
+  link.calls[0].receive({type: 'tool-approval-request', toolCallId: 't', approvalId: 'a'});
+  link.calls[0].receive({type: 'finish'});
+  link.calls[0].resolve();
+  await first;
+  const id = handle.getMessages()[1].id;
+  value.approve(id, 't', true);
+  const next = value.resume();
+  await tick();
+  assert.equal(link.calls[1].request.resume, true);
+  assert.equal(link.calls[1].request.message.steps[0].status, 'running');
+  link.calls[1].receive({type: 'tool-output-available', toolCallId: 't', output: 'ok'});
+  link.calls[1].receive({type: 'text-delta', delta: 'Deleted.'});
+  link.calls[1].resolve();
+  await next;
+  const row = handle.getMessages()[1];
+  assert.deepEqual([handle.getMessages().length, row.content, row.steps[0].status], [2, 'Deleted.', 'done']);
 });
