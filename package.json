@@ -37,6 +37,10 @@
       "types": "./dist/presets.d.ts",
       "import": "./dist/presets.js"
     },
+    "./dom": {
+      "types": "./dist/dom.d.ts",
+      "import": "./dist/dom.js"
+    },
     "./stream.main.mjs": "./stream/stream.main.mjs",
     "./stream.worker.mjs": "./stream/stream.worker.mjs",
     "./package.json": "./package.json"
@@ -47,6 +51,7 @@
     "test": "npm run build && node --test test/*.test.mjs",
     "verify:commonmark": "node scripts/verify-commonmark.mjs",
     "test:ci": "npm test && npm run verify:commonmark",
+    "test:browser": "npm run build && node test/browser/dom.mjs",
     "bench:browser": "npm run build && node bench/browser.mjs"
   },
   "devDependencies": {

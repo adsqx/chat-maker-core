@@ -55,10 +55,15 @@ export class SafeDomOps{
   /** The draft contains only sanitized DOM created by the same atom writer.
    * Keep matching elements and text nodes alive, including the open paragraph. */
   private sync(real:HTMLElement,draft:HTMLElement){
-    let before=real.firstChild;
+    // Controls added by the host (copy buttons, previews) are not part of the answer.
+    const own=(node:ChildNode|null)=>{
+      while(node&&node.nodeType===1&&(node as Element).hasAttribute('data-chat-ui'))node=node.nextSibling;
+      return node;
+    };
+    let before=own(real.firstChild);
     for(let child=draft.firstChild;child;){
       const next:ChildNode|null=child.nextSibling;
-      const after:ChildNode|null=before?.nextSibling??null;
+      const after:ChildNode|null=own(before?.nextSibling??null);
       if(!before||before.nodeName!==child.nodeName){
         if(before)before.replaceWith(child);else real.append(child);
         this.announce(child);
@@ -85,7 +90,7 @@ export class SafeDomOps{
       before=after;
       child=next;
     }
-    while(before){const next=before.nextSibling;before.remove();before=next;}
+    while(before){const next=own(before.nextSibling);before.remove();before=next;}
   }
   private revise(op:Extract<HtmlOp,{type:'block'|'append'|'tail'}>){
     const block=this.root.children.item(op.index) as HTMLElement|null;
@@ -106,6 +111,7 @@ export class SafeDomOps{
       let node:Node|null=block;
       while(node?.lastChild){
         node=node.lastChild;
+        while(node.nodeType===1&&(node as Element).hasAttribute('data-chat-ui')&&node.previousSibling)node=node.previousSibling;
         // List and quote containers have serializer LF nodes after their children.
         if(node.nodeType===3&&node.nodeValue==='\n'&&node.previousSibling)node=node.previousSibling;
       }
