@@ -1,4 +1,4 @@
-import {Node as Block} from 'commonmark';
+import {Node as Block} from './commonmark.js';
 
 /** Chat extension: pair unescaped ~~ in sibling text nodes only. Inline code,
  * URLs, link destinations, attributes and raw HTML are never string-rewritten. */

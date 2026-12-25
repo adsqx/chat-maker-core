@@ -1,6 +1,6 @@
 import {strikethrough} from './chat-markdown.js';
 import {BlockReader, textSource, setSource, isOpen, fenceChar} from './commonmark-adapter.js';
-import {Node as Block, HtmlRenderer} from 'commonmark';
+import {Node as Block, HtmlRenderer} from './commonmark.js';
 
 export interface MarkdownOptions {
   /** Expose revisable, individual block previews immediately, in addition to committed HTML. */

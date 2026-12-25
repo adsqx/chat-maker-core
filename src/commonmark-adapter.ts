@@ -1,4 +1,4 @@
-import {Parser, Node as Block} from 'commonmark';
+import {Parser, Node as Block} from './commonmark.js';
 
 // Only this boundary relies on commonmark.js 0.31.2's internal cursor and
 // block fields. The public parse() function cannot accept a line at a time.
@@ -24,7 +24,7 @@ export function checkCursor(value:unknown):asserts value is Cursor {
     !('_isFenced' in doc)||!('_fenceOffset' in doc)||!('_fenceChar' in doc)||
     typeof p.incorporateLine!=='function'||typeof p.finalize!=='function'||
     typeof p.processInlines!=='function'||typeof p.blocks?.document?.finalize!=='function'||p.lineNumber!==0){
-    throw Error('Unsupported CommonMark cursor. Install commonmark@0.31.2 and rebuild the Worker.');
+    throw Error('Unsupported CommonMark cursor. Build with commonmark@0.31.2.');
   }
 }
 

@@ -4,7 +4,8 @@
   "version": "0.0.0-stream.14",
   "type": "module",
   "sideEffects": [
-    "./stream/stream.worker.mjs"
+    "./stream/stream.worker.mjs",
+    "./dist/worker.js"
   ],
   "files": [
     "dist",
@@ -22,7 +23,7 @@
     },
     "./stream": {
       "types": "./dist/client.d.ts",
-      "import": "./stream/index.mjs"
+      "import": "./dist/client.js"
     },
     "./stream.main.mjs": "./stream/stream.main.mjs",
     "./stream.worker.mjs": "./stream/stream.worker.mjs",
@@ -30,7 +31,7 @@
   },
   "scripts": {
     "prepare": "npm run build",
-    "build": "tsc -p tsconfig.json && node scripts/bundle.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/vendor.mjs && node scripts/bundle.mjs",
     "test": "npm run build && node --test test/*.test.mjs",
     "verify:commonmark": "node scripts/verify-commonmark.mjs",
     "test:ci": "npm test && npm run verify:commonmark",
@@ -38,12 +39,11 @@
   },
   "devDependencies": {
     "@types/commonmark": "0.27.10",
+    "commonmark": "0.31.2",
+    "entities": "3.0.1",
     "esbuild": "0.25.12",
     "marked": "16.4.2",
     "playwright-core": "1.58.2",
     "typescript": "5.8.3"
-  },
-  "dependencies": {
-    "commonmark": "0.31.2"
   }
 }
