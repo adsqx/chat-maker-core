@@ -18,7 +18,7 @@ function* cuts(text){
 for(const {example,markdown,html} of examples){
   for(const pieces of cuts(markdown)){
     partitions++;
-    for(const mode of [{},{tables:true,strikethrough:true}]){
+    for(const mode of [{},{tables:true,strikethrough:true,taskLists:true}]){
       const parser=MarkdownStreamParser.forStreaming({interactive:true,...mode});
       const projected=[];
       let result='';

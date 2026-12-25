@@ -1,4 +1,4 @@
-import {strikethrough} from './chat-markdown.js';
+import {strikethrough, taskMarkers, autolinks} from './chat-markdown.js';
 import {BlockReader, textSource, setSource, isOpen, fenceChar} from './commonmark-adapter.js';
 import {Node as Block, HtmlRenderer} from './commonmark.js';
 
@@ -8,6 +8,10 @@ export interface MarkdownOptions {
   /** Pipe-table extension for chat messages, independent of execution location. */
   tables?:boolean;
   strikethrough?:boolean;
+  /** GFM `- [ ]` markers as disabled checkboxes. */
+  taskLists?:boolean;
+  /** GFM links for bare https://, http:// and www. addresses. */
+  autolinks?:boolean;
 }
 export interface MarkdownBlock {index:number;html:string|null;append?:string;tail?:string;beforeLF?:boolean}
 export interface MarkdownDelta {output:string;pending:string|null;patches:MarkdownBlock[]}
@@ -16,6 +20,10 @@ export type AddChunkResult=MarkdownDelta & {state:ReturnType<MarkdownStreamParse
 
 function escapeText(text:string){
   return text.replace(/\0/g,'\ufffd').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+/** Unescaped pipes separate cells; the outer ones are optional. */
+function cells(line:string){
+  return line.trim().replace(/^\|/,'').replace(/(?<!\\)\|$/,'').split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\\|/g,'|'));
 }
 type PendingBlock={index:number;doc:Block;raw:Map<Block,string>;labels:Set<string>};
 
@@ -73,36 +81,61 @@ class IncrementalMarkdown implements MarkdownOutputStream {
   }
   private render(document:Block,p:BlockReader){
     // Tables are a narrow host extension, never applied inside code/HTML blocks.
-    const paragraph=document.firstChild;
-    if(this.options.tables&&paragraph?.type==='paragraph'&&!paragraph.next){
-      const source=textSource(paragraph);
-      if(source?.startsWith('|')){
-        const table=this.table(source,p);
-        if(table!==undefined)return table;
-      }
-    }
+    const restore=this.options.tables?this.tables(document,p):undefined;
+    const mark=this.options.taskLists?taskMarkers(document):undefined;
+    this.inlines(document,p);
+    mark?.();
+    const html=this.renderer.render(document);
+    restore?.();
+    return html;
+  }
+  private inlines(document:Block,p:BlockReader){
     p.processInlines(document);
     if(this.options.strikethrough)strikethrough(document);
-    return this.renderer.render(document);
+    if(this.options.autolinks)autolinks(document);
   }
-  private table(raw:string,p:BlockReader){
-    const lines=raw.trimEnd().split('\n');
-    if(lines.length<2||lines.some(line=>!line.trim().startsWith('|')))return;
-    const rows=lines.map(line=>line.trim().slice(1).replace(/(?<!\\)\|$/,'').split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\\|/g,'|')));
-    const [heads,markers,...data]=rows;
-    if(!heads.length||heads.length!==markers.length||!markers.every(x=>/^:?-{3,}:?$/.test(x)))return;
-    const row=(cells:string[],tag:string)=>'<tr>'+heads.map((_,i)=>{
+  /** Swap table lines of a paragraph for their markup. The returned function puts the
+   * paragraphs back: a committed block is rendered again when a reference arrives. */
+  private tables(document:Block,p:BlockReader){
+    const found:[Block,string[],number,string[]][]=[];
+    const walker=document.walker();
+    for(let e=walker.next();e;e=walker.next()){
+      const source=e.entering&&e.node.type==='paragraph'?textSource(e.node):null;
+      if(!source?.includes('|'))continue;
+      const lines=source.trimEnd().split('\n');
+      for(let i=1;i<lines.length;i++){
+        const marks=lines[i].includes('|')&&cells(lines[i]);
+        if(marks&&marks.every(x=>/^:?-+:?$/.test(x))&&cells(lines[i-1]).length===marks.length){
+          found.push([e.node,lines,i-1,marks]);
+          break;
+        }
+      }
+    }
+    const added=found.map(([paragraph,lines,at,marks])=>{
+      const table=new Block('html_block');
+      table.literal=this.table(cells(lines[at]),marks,lines.slice(at+2).map(cells),p);
+      paragraph.insertAfter(table);
+      // Lines before the header stay a paragraph.
+      if(at)setSource(paragraph,lines.slice(0,at).join('\n'));
+      else paragraph.unlink();
+      return [paragraph,table] as const;
+    });
+    return ()=>{
+      for(const [paragraph,table] of added){table.insertBefore(paragraph);table.unlink();}
+    };
+  }
+  private table(heads:string[],marks:string[],data:string[][],p:BlockReader){
+    const row=(values:string[],tag:string)=>'<tr>'+heads.map((_,i)=>{
       const cell=new Block('paragraph');
-      setSource(cell,cells[i]??'');
+      setSource(cell,values[i]??'');
       const wrapper=new Block('document');wrapper.appendChild(cell);
-      p.processInlines(wrapper);
-      if(this.options.strikethrough)strikethrough(wrapper);
+      this.inlines(wrapper,p);
       const html=this.renderer.render(wrapper).replace(/^<p>|<\/p>\n$/g,'');
-      const marker=markers[i];
+      const marker=marks[i];
       const align=marker.startsWith(':')?(marker.endsWith(':')?'center':'left'):marker.endsWith(':')?'right':'';
       return '<'+tag+(align?' style="text-align: '+align+'"':'')+'>'+html+'</'+tag+'>';
     }).join('')+'</tr>';
-    return '<table><thead>'+row(heads,'th')+'</thead><tbody>'+data.map(x=>row(x,'td')).join('')+'</tbody></table>\n';
+    return '<table><thead>'+row(heads,'th')+'</thead><tbody>'+data.map(x=>row(x,'td')).join('')+'</tbody></table>';
   }
   private resolve(record:PendingBlock){
     for(const label of record.labels){

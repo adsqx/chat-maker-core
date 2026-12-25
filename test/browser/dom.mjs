@@ -80,6 +80,10 @@ try {
     assert(await distance() < 2);
     await page.evaluate(() => { write('```\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n- [x] done\n- [ ] open https://example.com.\n'); finish(); });
     await settle();
+    assert.deepEqual(await page.$$eval('input', boxes => boxes.map(box => [box.type, box.disabled, box.checked])),
+      [['checkbox', true, true], ['checkbox', true, false]]);
+    assert.equal(await page.getAttribute('li a', 'href'), 'https://example.com');
+    assert.equal(await page.locator('table td').count(), 2);
     await page.click('pre > button >> nth=0');
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^const a = 1;\nconst v0/);
     assert.equal(await page.textContent('pre > button >> nth=0'), 'Copied');

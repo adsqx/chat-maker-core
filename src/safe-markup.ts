@@ -139,6 +139,15 @@ export class SafeDomOps{
       if(op.type==="block"||op.type==="append"||op.type==="tail"){this.revise(op);continue;}
       if(op.type==="text"){this.text(op.content);continue;}
       const tag=op.tagName.toLowerCase();
+      // Task list markers: the only input, always inert.
+      if(tag==='input'&&op.type==='open'&&op.attrs?.type==='checkbox'&&!op.ns){
+        this.finish();
+        const box=this.root.ownerDocument.createElement('input');
+        box.type='checkbox';box.disabled=true;
+        if('checked' in op.attrs)box.setAttribute('checked','');
+        this.node().append(box);
+        continue;
+      }
       if(!tags.has(tag))continue;
       this.finish();
       if(op.type==="close"){
@@ -153,7 +162,7 @@ export class SafeDomOps{
       }
       if(typeof attrs.title==="string")element.title=decodeEntities(attrs.title).slice(0,512);
       for(const field of ["colspan","rowspan","start"]){
-        if(((field==="start"&&tag==="ol")||tag==="td"||tag==="th")&&/^\d{1,3}$/.test(attrs[field]??""))element.setAttribute(field,attrs[field]);
+        if(field==="start"?tag==="ol"&&/^\d{1,9}$/.test(attrs.start??""):(tag==="td"||tag==="th")&&/^\d{1,3}$/.test(attrs[field]??""))element.setAttribute(field,attrs[field]);
       }
       if(tag==="code")for(const klass of op.classes??[])if(/^language-[a-z0-9_+-]{1,24}$/i.test(klass))element.classList.add(klass);
       const align=op.style?.["text-align"];

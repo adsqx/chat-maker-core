@@ -59,7 +59,7 @@ export class FieldCodec {
     }
     const delta=mode==='snapshot'?value.slice(this.previous.length):value;
     if(this.snapshots||mode==='snapshot')this.previous=mode==='snapshot'?value:this.previous+delta;
-    if(delta)this.md??=MarkdownStreamParser.forStreaming({interactive:true,tables:true,strikethrough:true});
+    if(delta)this.md??=MarkdownStreamParser.forStreaming({interactive:true,tables:true,strikethrough:true,taskLists:true,autolinks:true});
     const blocks=delta?this.md!.addChunk(delta).patches:[];
     const ops=this.revisions(blocks,oldCount);
     if(!complete)return {ops};
