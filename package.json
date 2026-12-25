@@ -25,6 +25,10 @@
       "types": "./dist/client.d.ts",
       "import": "./dist/client.js"
     },
+    "./trace": {
+      "types": "./dist/trace-entry.d.ts",
+      "import": "./dist/trace-entry.js"
+    },
     "./stream.main.mjs": "./stream/stream.main.mjs",
     "./stream.worker.mjs": "./stream/stream.worker.mjs",
     "./package.json": "./package.json"

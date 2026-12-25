@@ -1,0 +1,18 @@
+{"type": "start", "messageId": "m1"}
+{"type": "start-step"}
+{"type": "reasoning-start", "id": "0"}
+{"type": "reasoning-delta", "id": "0", "delta": "Plan."}
+{"type": "reasoning-end", "id": "0"}
+{"type": "tool-input-start", "toolCallId": "t1", "toolName": "search_docs"}
+{"type": "tool-input-start", "toolCallId": "t2", "toolName": "deploy"}
+{"type": "tool-input-delta", "toolCallId": "t1", "inputTextDelta": "{\"q\":"}
+{"type": "tool-input-available", "toolCallId": "t2", "toolName": "deploy", "input": {"env": "prod"}}
+{"type": "tool-input-delta", "toolCallId": "t1", "inputTextDelta": "\"x\"}"}
+{"type": "tool-input-available", "toolCallId": "t1", "toolName": "search_docs", "input": {"q": "x"}}
+{"type": "tool-approval-request", "approvalId": "ap1", "toolCallId": "t2"}
+{"type": "tool-output-available", "toolCallId": "t1", "output": ["doc"]}
+{"type": "source-url", "sourceId": "s1", "url": "https://example.com", "title": "Example"}
+{"type": "finish-step"}
+{"type": "start-step"}
+{"type": "reasoning-start", "id": "0"}
+{"type": "reasoning-delta", "id": "0", "delta": "Again."}

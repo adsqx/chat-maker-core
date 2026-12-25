@@ -1,0 +1,16 @@
+{"type": "response.created", "response": {"id": "resp_1"}}
+{"type": "response.output_item.added", "output_index": 0, "item": {"type": "reasoning", "id": "rs_1", "summary": []}}
+{"type": "response.reasoning_summary_text.delta", "item_id": "rs_1", "delta": "Look it up."}
+{"type": "response.output_item.done", "output_index": 0, "item": {"type": "reasoning", "id": "rs_1", "summary": []}}
+{"type": "response.output_item.added", "output_index": 1, "item": {"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "get_weather", "arguments": ""}}
+{"type": "response.output_item.added", "output_index": 2, "item": {"type": "web_search_call", "id": "ws_1", "status": "in_progress"}}
+{"type": "response.function_call_arguments.delta", "item_id": "fc_1", "delta": "{\"city\":"}
+{"type": "response.web_search_call.searching", "item_id": "ws_1"}
+{"type": "response.function_call_arguments.delta", "item_id": "fc_1", "delta": "\"Tokyo\"}"}
+{"type": "response.output_item.done", "output_index": 2, "item": {"type": "web_search_call", "id": "ws_1", "status": "completed", "action": {"type": "search", "query": "Tokyo", "sources": [{"type": "url", "url": "https://example.com/a"}]}}}
+{"type": "response.output_item.done", "output_index": 1, "item": {"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "get_weather", "arguments": "{\"city\":\"Tokyo\"}"}}
+{"type": "response.output_item.added", "output_index": 3, "item": {"type": "mcp_approval_request", "id": "mcpr_1", "name": "delete_file", "arguments": "{\"path\":\"a\"}"}}
+{"type": "response.output_item.done", "output_index": 3, "item": {"type": "mcp_approval_request", "id": "mcpr_1", "name": "delete_file", "arguments": "{\"path\":\"a\"}"}}
+{"type": "response.output_text.annotation.added", "annotation": {"type": "url_citation", "url": "https://example.com/c", "title": "Cited"}}
+{"type": "function_call_output", "call_id": "call_1", "output": "{\"c\":21}"}
+{"type": "response.completed", "response": {"id": "resp_1"}}
