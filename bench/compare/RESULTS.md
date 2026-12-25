@@ -167,29 +167,29 @@ Bytes of gzip -9 for each published entry, against the revisions this work start
 | chat-maker-core | `.` | 58275 | 32055 |
 | chat-maker-core | `./runtime` | 59670 | 33450 |
 | chat-maker-core | `./stream` | 6851 + 58500 | 8814 + 29568 |
-| chat-maker-core | `./trace` | new | 5130 |
-| chat-maker-core | `./session` | new | 4422 |
+| chat-maker-core | `./trace` | new | 5111 |
+| chat-maker-core | `./session` | new | 4429 |
 | chat-maker-core | `./presets` | new | 1082 |
 | chat-maker-core | `./dom` | new | 1475 |
 | chat-maker-core | `./stream.main.mjs` | 58500 | 32210 |
 | chat-maker-core | `./stream.worker.mjs` | 58672 | 32383 |
 | react-chat-maker | `.` | 58785 | 32570 |
 | react-chat-maker | `./stream` | 7184 + 58500 | 9145 + 29568 |
-| react-chat-maker | `./session` | new | 4589 |
-| react-chat-maker | `./trace` | new | 5221 |
+| react-chat-maker | `./session` | new | 4596 |
+| react-chat-maker | `./trace` | new | 5202 |
 | react-chat-maker | `./dom` | new | 1670 |
 | solid-chat-maker | `.` | 59078 | 32857 |
 | solid-chat-maker | `./stream` | 6939 + 58500 | 8891 + 29568 |
-| solid-chat-maker | `./session` | new | 4572 |
-| solid-chat-maker | `./trace` | new | 5259 |
+| solid-chat-maker | `./session` | new | 4578 |
+| solid-chat-maker | `./trace` | new | 5240 |
 | solid-chat-maker | `./dom` | new | 1610 |
 | angular-chat-maker | `.` | 65124 | 39001 |
 | angular-chat-maker | `./stream` | 6922 + 58500 | 8874 + 29568 |
-| angular-chat-maker | `./session` | new | 4589 |
-| angular-chat-maker | `./trace` | new | 5271 |
+| angular-chat-maker | `./session` | new | 4595 |
+| angular-chat-maker | `./trace` | new | 5252 |
 | angular-chat-maker | `./dom` | new | 1718 |
-| angular-chat-maker | `./chat-maker.worker.mjs` | 59749 | 33345 |
-| angular-chat-maker | `./chat-maker.pm.worker.mjs` | 59031 | 32622 |
-| angular-chat-maker | `./chat-maker.guarded.worker.mjs` | 59157 | 32747 |
+| angular-chat-maker | `./chat-maker.worker.mjs` | 59749 | 33312 |
+| angular-chat-maker | `./chat-maker.pm.worker.mjs` | 59031 | 32591 |
+| angular-chat-maker | `./chat-maker.guarded.worker.mjs` | 59157 | 32717 |
 
 A React application that uses both `ChatMaker` and `useChatStream` in main mode downloads 40.5 kB of Chat Maker code, down from 122.3 kB (Solid 121.9 to 40.0 kB, Angular 129.5 to 46.2 kB): the lazy engine now shares its parser with the history renderer.
