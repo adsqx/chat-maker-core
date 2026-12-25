@@ -133,7 +133,7 @@ export function createChatSession(options: SessionOptions): ChatSession {
 
   async function answer(row: SessionMessage, resume: boolean) {
     const handle = chat(), abort = new AbortController(), {id, role} = row;
-    const history = rows().filter(item => item.id !== id);
+    const history = (handle.getMessages() as SessionMessage[]).filter(item => item.id !== id);
     let trace = traces.get(id);
     if (!trace && options.trace) traces.set(id, trace = options.trace());
     let queue: object[] = [], timer: ReturnType<typeof setTimeout> | undefined;
@@ -182,7 +182,8 @@ export function createChatSession(options: SessionOptions): ChatSession {
       queue.push({id, role, status: state, error: failure ?? null, complete: true});
       flush();
       set(state === 'error' ? 'error' : 'ready', failure);
-      const message = rows().find(item => item.id === id);
+      // A view being unmounted has already cleared its ref: keep using this handle.
+      const message = (handle.getMessages() as SessionMessage[]).find(item => item.id === id);
       if (!message) return;
       if (state === 'done') options.onFinish?.(message);
       if (state === 'error') options.onError?.(Error(failure), message);

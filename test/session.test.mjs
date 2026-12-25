@@ -155,3 +155,15 @@ test('retries only before output and reports provider errors over HTTP', async t
   assert.deepEqual(view(handle).at(-1), ['assistant', 'ok', 'error']);
   assert.deepEqual(errors, ['quota']);
 });
+
+test('stopping after the view has released its handle still marks the answer', async () => {
+  const handle = chat(), link = wire();
+  let mounted = handle;
+  const value = createChatSession({chat: () => mounted, batchMs: 0, transport: link.transport, request: () => ({url: '/chat'})});
+  const run = value.send('hi');
+  await tick();
+  mounted = null;
+  value.stop();
+  await run;
+  assert.equal(handle.getMessages().at(-1).status, 'aborted');
+});
