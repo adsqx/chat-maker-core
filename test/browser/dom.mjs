@@ -68,6 +68,17 @@ try {
     assert.equal(await page.evaluate(() => CSS.highlights.get('chat-keyword').size), 41);
     assert.match(await page.textContent('output'), /preview: x\^2/);
     assert(!(await page.textContent('code')).includes('Copy'));
+    assert.equal(await page.evaluate(async () => {
+      // Solid runs a ref while the element is still in its template, which has no window.
+      const template = document.createElement('template'), dom = await import('/dom.js');
+      template.innerHTML = '<div><pre><code class="language-js">const a = 1</code></pre></div>';
+      const box = template.content.firstChild, blocks = dom.codeBlocks(box), stick = dom.stickToBottom(box);
+      document.body.append(box);
+      await new Promise(done => setTimeout(done, 100));
+      const found = box.querySelectorAll('pre > button').length;
+      blocks.dispose(); stick.dispose(); box.remove();
+      return found;
+    }), 1, 'code blocks start on an element that is not on the page yet');
     assert(!(await page.locator('pre').nth(1).locator('code').textContent()).includes('preview'));
 
     await page.$eval('#scroller', el => { el.scrollTop = 0; });

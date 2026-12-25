@@ -190,3 +190,26 @@ test('an approved step is continued into the same answer', async () => {
   const row = handle.getMessages()[1];
   assert.deepEqual([handle.getMessages().length, row.content, row.steps[0].status], [2, 'Deleted.', 'done']);
 });
+
+test('a restored answer goes on from its saved steps, also from an approval inside another step', async () => {
+  const mapper = () => createTrace(undefined, {now: () => 1000});
+  const saved = {messages: [{id: 'u', role: 'user', content: 'go', complete: true}, {id: 'a', role: 'assistant', content: '', status: 'done', complete: true,
+    steps: [{id: 'plan', kind: 'task', title: 'Plan', status: 'running', startedAt: 10, children: [
+      {id: 'read', kind: 'tool', title: 'Read', status: 'done', startedAt: 11, endedAt: 15, output: {rows: 3}},
+      {id: 'send', kind: 'tool', title: 'Send', status: 'approval', startedAt: 16}]}]}]};
+  const {handle, link, value} = session({trace: mapper, map: () => undefined});
+  value.restore(structuredClone(saved));
+  const steps = () => handle.getMessages().at(-1).steps;
+  value.approve('a', 'send', true);
+  assert.deepEqual(steps()[0].children.map(step => [step.id, step.status, step.startedAt, step.endedAt]), [['read', 'done', 11, 15], ['send', 'running', 1000, undefined]]);
+  const run = value.resume();
+  await tick();
+  link.calls.at(-1).receive({id: 'send', status: 'done'});
+  link.calls.at(-1).receive({id: 'after', title: 'After', status: 'done'});
+  link.calls.at(-1).resolve();
+  await run;
+  assert.deepEqual(steps().map(step => step.id), ['plan', 'after']);
+  assert.equal(steps()[0].startedAt, 10);
+  assert.equal(steps()[0].children[0].output.rows, 3);
+  assert.equal(steps()[0].children[1].status, 'done');
+});

@@ -9,7 +9,8 @@ export interface StickToBottom {
 }
 /** Follow new content only while the reader is at the end of the scroll container. */
 export function stickToBottom(scroller: HTMLElement, {threshold = 24}: {threshold?: number} = {}): StickToBottom {
-  const view = scroller.ownerDocument.defaultView!;
+  // A node still in a template belongs to a document without a window.
+  const view = scroller.ownerDocument.defaultView ?? window;
   const listeners = new Set<() => void>();
   let stuck = true, top = scroller.scrollTop;
   const distance = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
@@ -64,7 +65,7 @@ export interface CodeBlockOptions {
   decorate?(pre: HTMLElement, code: string, language: string): void;
 }
 export function codeBlocks(root: HTMLElement, options: CodeBlockOptions = {}) {
-  const doc = root.ownerDocument, view = doc.defaultView as Window & typeof globalThis;
+  const doc = root.ownerDocument, view = (doc.defaultView ?? window) as Window & typeof globalThis;
   const {copy = {}, highlight, decorate} = options;
   const registry = highlight && view.CSS?.highlights && view.Highlight ? view.CSS.highlights : undefined;
   const state = new Map<HTMLElement, {text: string; ranges: [Highlight, Range][]}>();

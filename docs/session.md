@@ -23,7 +23,7 @@ await session.send('Hello');
 | `edit(id, input)` | Replaces a user message and answers it. The old turn becomes a branch. |
 | `branches(id)`, `select(id, index)` | `{index, count}` at this position, and switching between them. |
 | `approve(messageId, stepId, approved)` | Sets an approval step to running or denied. Telling the server is up to the application. |
-| `snapshot()`, `restore(data)` | Messages and branches as plain JSON. A message saved while streaming is restored as `aborted`. |
+| `snapshot()`, `restore(data)` | Messages and branches as plain JSON. A message saved while streaming is restored as `aborted`; `resume()` and `approve()` go on from its saved steps. |
 | `status`, `error`, `subscribe` | `ready`, `submitted`, `streaming` or `error`. |
 
 Options: `request(history, {signal, message, resume})` returns a URL, method, headers, body and protocol (`sse` or `ndjson`). `batchMs` (default 16) groups deltas. `retries` repeats a request that failed before any output, with exponential delay. `transport(request, signal, receive)` replaces HTTP, for example with a WebSocket. `trace` gives each answer its own [trace](trace.md), stored as `message.steps`. `createId`, `onFinish`, `onError`.

@@ -132,11 +132,20 @@ export function createChatSession(options: SessionOptions): ChatSession {
     return {role: 'user', ...data, id: data.id ?? createId(), complete: true};
   }
 
+  /** The live trace of an answer; one brought back with `restore()` goes on from its saved steps. */
+  function traceOf(row: SessionMessage) {
+    let trace = traces.get(row.id);
+    if (!trace && options.trace) {
+      traces.set(row.id, trace = options.trace());
+      if (row.steps?.length && !trace.steps.length) trace.restore(row.steps);
+    }
+    return trace;
+  }
+
   async function answer(row: SessionMessage, resume: boolean) {
     const handle = chat(), abort = new AbortController(), {id, role} = row;
     const history = (handle.getMessages() as SessionMessage[]).filter(item => item.id !== id);
-    let trace = traces.get(id);
-    if (!trace && options.trace) traces.set(id, trace = options.trace());
+    const trace = traceOf(row);
     let queue: object[] = [], timer: ReturnType<typeof setTimeout> | undefined;
     let text = !!row.content, output = false, done = false, finished = false;
     let steps = trace?.steps;
@@ -265,14 +274,15 @@ export function createChatSession(options: SessionOptions): ChatSession {
       set('ready');
     },
     approve(messageId, stepId, approved) {
-      const trace = traces.get(messageId), row = rows().find(item => item.id === messageId);
+      const row = rows().find(item => item.id === messageId);
       if (!row) return;
+      const trace = traceOf(row);
       let steps = row.steps;
       if (trace) {
         trace.approve(stepId, approved);
         steps = trace.steps;
       } else {
-        // Restored history has no live trace; update the stored top-level step.
+        // No trace in this session: update the stored top-level step.
         steps = steps?.map(step => step.id !== stepId || step.status !== 'approval' ? step :
           approved ? {...step, status: 'running'} : {...step, status: 'error', detail: 'Denied'});
       }

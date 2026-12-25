@@ -49,6 +49,8 @@ export interface Trace<Frame = any> {
   /** Marks running steps as done. */
   finish(): void;
   reset(): void;
+  /** Replaces the steps with saved ones, with their times, and goes on from there. */
+  restore(items: readonly TraceItem[]): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -158,6 +160,11 @@ export function createTrace<Frame = TraceEvent | TraceSignal>(
     else if (end === 'error') close('error', (event as {detail?: string}).detail);
     else upsert(event as TraceEvent);
   }
+  function clear() {
+    if (steps.length) changed = true;
+    steps = [];
+    paths.clear();
+  }
   function commit() {
     if (!changed) return;
     changed = false;
@@ -177,16 +184,30 @@ export function createTrace<Frame = TraceEvent | TraceSignal>(
     apply,
     approve(id, approved) {
       const path = paths.get(id);
-      if (path && item(path).status === 'approval')
+      if (path && item(path).status === 'approval') {
+        // The step starts now: the time it waited for an answer is not its own.
+        if (approved) { const {startedAt: _, ...step} = item(path); write(path, step); }
         apply(approved ? {id, status: 'running'} : {id, status: 'error', detail: 'Denied'});
+      }
     },
     abort(detail = 'Aborted') { close('error', detail); commit(); },
     finish() { close('done'); commit(); },
-    reset() {
-      if (!steps.length) return;
-      steps = [];
-      paths.clear();
-      changed = true;
+    reset() { clear(); commit(); },
+    restore(items) {
+      clear();
+      const walk = (list: readonly TraceItem[], parent?: string) => {
+        for (const saved of list) {
+          upsert({...saved, parent});
+          const path = paths.get(saved.id);
+          if (!path) continue;
+          const step: Draft = {...item(path)};
+          for (const key of ['startedAt', 'endedAt'] as const)
+            if (Number.isFinite(saved[key])) step[key] = saved[key]; else delete step[key];
+          write(path, step);
+          if (Array.isArray(saved.children)) walk(saved.children, saved.id);
+        }
+      };
+      walk(items);
       commit();
     },
     subscribe(listener) {

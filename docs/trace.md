@@ -23,7 +23,7 @@ await readTrace(trace, {url: '/api/chat'}, abort.signal); // or trace.push(recor
 
 Mappers: `anthropicTrace()`, `openaiResponsesTrace()`, `aiSdkTrace()`. Create one per trace. For another format pass your own `frame => event | event[]`, where an event is `{id, kind?, title?, status?, input?, output?, detail?, url?, parent?, append?}`, or `{end: 'done' | 'error'}`.
 
-`approve(id, approved)`, `abort(detail?)`, `finish()`, `reset()`. A tool stays `running` until its result arrives, also when the response that requested it has ended. `url` is unvalidated provider data: render only http(s), mailto or relative links.
+`approve(id, approved)`, `abort(detail?)`, `finish()`, `reset()`, `restore(steps)` for saved steps with their times. A tool stays `running` until its result arrives, also when the response that requested it has ended. `url` is unvalidated provider data: render only http(s), mailto or relative links.
 
 ## With a chat session and Solid Kit
 
