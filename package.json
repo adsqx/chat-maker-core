@@ -10,6 +10,7 @@
   "files": [
     "dist",
     "stream",
+    "docs",
     "NOTICE.md"
   ],
   "exports": {
