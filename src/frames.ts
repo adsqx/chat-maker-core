@@ -79,7 +79,7 @@ export class ProtocolFrames {
     this.line(line);
   }
   private checkSize(chars:number){
-    if(chars>this.maxChars)throw new Error("Ramka jest za duża.");
+    if(chars>this.maxChars)throw new Error("Frame is too large.");
   }
   private line(line:string){
     if(this.kind==="ndjson"){
@@ -89,7 +89,7 @@ export class ProtocolFrames {
     }else if(line==="data"||line.startsWith("data:")){
       const data=line==="data"?"":line.slice(line[5]===" "?6:5);
       this.sseChars+=data.length+1;
-      if(this.sseChars>this.maxChars)throw new Error("Ramka jest za duża.");
+      if(this.sseChars>this.maxChars)throw new Error("Frame is too large.");
       this.sse.push(data);
     }
   }
@@ -109,9 +109,9 @@ export class ProtocolFrames {
       // SSE providers may send text fragments as well as a JSON object.
       // JSON-shaped frames are validated rather than displayed as prose.
       if(this.kind==="sse"&&!/^[\s]*[\[{]/.test(raw))decoded={content:raw,type:"text"};
-      else throw new Error("Nieprawidłowa ramka JSON.");
+      else throw new Error("Invalid JSON frame.");
     }
-    if(!decoded||typeof decoded!=="object"||Array.isArray(decoded))throw new Error("Ramka nie jest obiektem.");
+    if(!decoded||typeof decoded!=="object"||Array.isArray(decoded))throw new Error("Frame is not an object.");
     this.emit({kind:"message",value:this.normalize(decoded) as Record<string,unknown>});
   }
 }

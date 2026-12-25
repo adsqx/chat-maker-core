@@ -39,18 +39,18 @@ test('oversize checks count decoded line characters, regardless of split CRLF', 
   const row = '{"k":"ó"}';
   for (const terminator of ['\r\n', '\r', '\n', '']) {
     assert.deepEqual(parse('ndjson', byteChunks(row + terminator), row.length), [msg({k:'ó'})]);
-    assert.throws(() => parse('ndjson', byteChunks(row + terminator), row.length - 1), /Ramka jest za duża/);
+    assert.throws(() => parse('ndjson', byteChunks(row + terminator), row.length - 1), /Frame is too large/);
   }
-  assert.throws(() => parse('sse', byteChunks('data: abc\ndata: defg\n\n'), 10 - 2), /Ramka jest za duża/);
-  assert.throws(() => parse('sse', byteChunks('data: aaaaa\ndata: bbbbb\ndata: ccccc\n\n'), 12), /Ramka jest za duża/);
+  assert.throws(() => parse('sse', byteChunks('data: abc\ndata: defg\n\n'), 10 - 2), /Frame is too large/);
+  assert.throws(() => parse('sse', byteChunks('data: aaaaa\ndata: bbbbb\ndata: ccccc\n\n'), 12), /Frame is too large/);
 });
 
 test('malformed structured frames and incomplete UTF-8 still fail', () => {
   for (const [protocol, wire, expected] of [
-    ['ndjson', '{wrong}\r\n', /Nieprawidłowa ramka JSON/],
-    ['sse', 'data: [wrong\r\n\r\n', /Nieprawidłowa ramka JSON/],
-    ['ndjson', 'null\r', /Ramka nie jest obiektem/],
-    ['sse', 'data: [1,2]\r', /Ramka nie jest obiektem/],
+    ['ndjson', '{wrong}\r\n', /Invalid JSON frame/],
+    ['sse', 'data: [wrong\r\n\r\n', /Invalid JSON frame/],
+    ['ndjson', 'null\r', /Frame is not an object/],
+    ['sse', 'data: [1,2]\r', /Frame is not an object/],
   ]) assert.throws(() => parse(protocol, byteChunks(wire)), expected);
   for (const protocol of ['ndjson', 'sse']) {
     assert.throws(() => parse(protocol, [Uint8Array.of(0xff)]), TypeError);
