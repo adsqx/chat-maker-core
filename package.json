@@ -29,6 +29,14 @@
       "types": "./dist/trace-entry.d.ts",
       "import": "./dist/trace-entry.js"
     },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "import": "./dist/session.js"
+    },
+    "./presets": {
+      "types": "./dist/presets.d.ts",
+      "import": "./dist/presets.js"
+    },
     "./stream.main.mjs": "./stream/stream.main.mjs",
     "./stream.worker.mjs": "./stream/stream.worker.mjs",
     "./package.json": "./package.json"
