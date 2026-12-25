@@ -93,14 +93,14 @@ function defaultMap(frame: Record<string, unknown>): SessionDelta {
 }
 
 export function createChatSession(options: SessionOptions): ChatSession {
-  const {map = defaultMap, batchMs = 16, retries = 0} = options;
+  // Options are read when used, so a framework binding can pass the latest callbacks.
   const listeners = new Set<() => void>();
   const branches = new Map<string, Branch>();
   const traces = new Map<string, Trace>();
   let status: SessionStatus = 'ready', error: string | undefined, sequence = 0, disposed = false;
   let active: {stop(): void} | undefined;
 
-  const createId = options.createId ?? (() => 'm' + Date.now().toString(36) + '-' + (++sequence) + Math.random().toString(36).slice(2, 6));
+  const createId = () => options.createId?.() ?? 'm' + Date.now().toString(36) + '-' + (++sequence) + Math.random().toString(36).slice(2, 6);
   function chat() {
     const handle = typeof options.chat === 'function' ? options.chat() : options.chat;
     if (!handle) throw Error('The chat is not mounted');
@@ -154,7 +154,7 @@ export function createChatSession(options: SessionOptions): ChatSession {
     function receive(frame: Record<string, unknown>) {
       if (finished) return;
       trace?.push(frame);
-      const delta = map(frame);
+      const delta = (options.map ?? defaultMap)(frame);
       let changed = !!trace && trace.steps !== steps;
       if (delta) {
         const {done: last, error: failure, paragraph, id: _, role: __, ...data} = delta;
@@ -168,7 +168,8 @@ export function createChatSession(options: SessionOptions): ChatSession {
       if (!changed) return;
       output = true;
       set('streaming');
-      if (batchMs) timer ??= setTimeout(flush, batchMs); else flush();
+      const wait = options.batchMs ?? 16;
+      if (wait) timer ??= setTimeout(flush, wait); else flush();
     }
     function finish(state: 'done' | 'error' | 'aborted', failure?: string) {
       if (finished) return;
@@ -199,7 +200,7 @@ export function createChatSession(options: SessionOptions): ChatSession {
       } catch (failure) {
         if (finished) return;
         if (abort.signal.aborted) return finish('aborted');
-        if (!output && attempt < retries) {
+        if (!output && attempt < (options.retries ?? 0)) {
           await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
           if (finished) return;
           continue;
